@@ -29,9 +29,26 @@ const BirdsTracker = registerPlugin<{
   status(): Promise<TrackerState>;
   points(o: { from: number }): Promise<TrackerState>;
   clear(): Promise<void>;
+  diagnostics(): Promise<TrackerDiagnostics>;
+  openSettings(o: { what: 'notifications' | 'battery' | 'alarms' | 'app' }): Promise<void>;
   checkPermissions(): Promise<Perms>;
   requestPermissions(o?: { permissions: ('location' | 'notifications')[] }): Promise<Perms>;
 }>('BirdsTracker');
+
+export interface TrackerDiagnostics {
+  sdk: number;
+  manufacturer: string;
+  notificationsEnabled: boolean;
+  location: boolean;
+  batteryUnrestricted: boolean;
+  exactAlarms: boolean;
+  /** Notification channel id → importance (0 = turned off by the user). */
+  channels: Record<string, number>;
+  tracker: TrackerState;
+}
+
+export const trackerDiagnostics = (): Promise<TrackerDiagnostics> => BirdsTracker.diagnostics();
+export const openPhoneSettings = (what: 'notifications' | 'battery' | 'alarms' | 'app'): Promise<void> => BirdsTracker.openSettings({ what });
 
 /** The recording of a new observation's form, before it has an id. */
 export const FORM_TRACK_ID = '__form__';

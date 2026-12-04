@@ -2584,3 +2584,13 @@ table.eq-table { min-width: 980px; }
 .obs-card-compact .card-meta-details .observer-row { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .obs-card-compact .card-thumb { width: 3.2rem; height: 3.2rem; }
 .obs-card-compact .card-thumb .icon { width: 1.4rem; height: 1.4rem; }
+
+/* Settings ← התראות: the Android app's checklist */
+.diag-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.diag-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--accent-50); }
+.diag-row .diag-text { flex: 1; font-size: .9rem; }
+.diag-row .diag-mark { font-weight: 800; width: 1.2em; text-align: center; }
+.diag-ok .diag-mark { color: #2e7d32; }
+.diag-bad .diag-mark { color: var(--danger); }
+.diag-warn .diag-mark { color: var(--amber); }
+.diag-bad { background: color-mix(in srgb, var(--danger) 10%, var(--card)); }

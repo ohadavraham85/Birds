@@ -11,6 +11,7 @@
 
 import type { TrackPoint, TrackSegment, ObservationTrack } from '../types';
 import { isNativeApp } from './native';
+import { toast } from './ui';
 import { FORM_TRACK_ID, startTracker, stopTracker, clearTracker, trackerStatus, trackerPoints } from './tracker';
 
 /** Below this speed (m/s, ~1.1 km/h) a leg counts as a stop rather than walking. */
@@ -202,7 +203,13 @@ export function startTracking(): void {
   if (watchId != null || nativeMode || !navigator.geolocation) return;
   if (isNativeApp() && !nativeTried) {
     nativeTried = true;
-    void startNativeTracking().then((handled) => { nativeTried = false; if (!handled) startWebTracking(); }).catch(() => { nativeTried = false; startWebTracking(); });
+    void startNativeTracking().then((handled) => { nativeTried = false; if (!handled) startWebTracking(); }).catch((err: unknown) => {
+      nativeTried = false;
+      nativeMode = false;
+      // still recorded, but only while the app is on screen — say so
+      toast(`הקלטת המסלול ברקע לא הופעלה (${(err as Error)?.message || err}) — המסלול יוקלט רק כשהאפליקציה פתוחה`, true, 7000);
+      startWebTracking();
+    });
     return;
   }
   startWebTracking();

@@ -3,7 +3,15 @@ package io.github.ohadavraham85.birds.tracker;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -90,8 +98,62 @@ public class BirdsTrackerPlugin extends Plugin {
         call.resolve();
     }
 
+    /** What could keep notifications or the background route from working —
+     * shown in Settings ← התראות (src/views/settings.ts). */
+    @PluginMethod
+    public void diagnostics(PluginCall call) {
+        Context c = getContext();
+        JSObject o = new JSObject();
+        o.put("sdk", Build.VERSION.SDK_INT);
+        o.put("manufacturer", Build.MANUFACTURER);
+        o.put("notificationsEnabled", NotificationManagerCompat.from(c).areNotificationsEnabled());
+        o.put("location", getPermissionState("location") == PermissionState.GRANTED);
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        o.put("batteryUnrestricted", pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName()));
+        boolean exact = true;
+        if (Build.VERSION.SDK_INT >= 31) {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            exact = am != null && am.canScheduleExactAlarms();
+        }
+        o.put("exactAlarms", exact);
+        JSObject channels = new JSObject();
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                for (NotificationChannel ch : nm.getNotificationChannels()) channels.put(ch.getId(), ch.getImportance());
+            }
+        }
+        o.put("channels", channels);
+        o.put("tracker", state(c, -1));
+        call.resolve(o);
+    }
+
+    /** Opens the phone's own settings page: "notifications", "battery" or "app". */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        Context c = getContext();
+        String what = call.getString("what", "app");
+        Intent i;
+        if ("notifications".equals(what) && Build.VERSION.SDK_INT >= 26) {
+            i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName());
+        } else if ("battery".equals(what)) {
+            i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.getPackageName()));
+        } else if ("alarms".equals(what) && Build.VERSION.SDK_INT >= 31) {
+            i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + c.getPackageName()));
+        } else {
+            i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName()));
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(i);
+        } catch (Exception e) {
+            c.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+        call.resolve();
+    }
+
     /** from < 0: no points, just the state. */
-    private static JSObject state(Context c, int from) {
+    static JSObject state(Context c, int from) {
         SharedPreferences p = TrackerService.prefs(c);
         JSObject o = new JSObject();
         o.put("running", p.getBoolean("running", false));

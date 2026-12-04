@@ -13,8 +13,11 @@ import { getActiveObservation } from './voice-assistant';
 import { entriesOf } from './observation';
 import { classify, totalDistanceMeters } from './gps-track';
 import { renderTrackPreview } from './track-preview';
-import { FORM_TRACK_ID, startTracker, stopTracker, clearTracker, trackerStatus, updateTracker, type TrackerState } from './tracker';
+import { startTracker, stopTracker, clearTracker, trackerStatus, updateTracker, type TrackerState } from './tracker';
 import type { Observation, TrackPoint } from '../types';
+
+/** The form's recording and the Settings test aren't an observation's route. */
+const isSpecialId = (id: string): boolean => id.startsWith('__');
 
 /** The plain "תצפית פעילה" notification (when no route is recorded). */
 export const ACTIVE_NOTIFICATION_ID = 1001;
@@ -69,7 +72,7 @@ async function finish(state: TrackerState): Promise<void> {
   // stop() also hands back every point recorded (and is harmless if stopped)
   const final = await stopTracker();
   const obsId = final.obsId || state.obsId;
-  if (obsId && obsId !== FORM_TRACK_ID) await saveRecordedPoints(obsId, final.points ?? []);
+  if (obsId && !isSpecialId(obsId)) await saveRecordedPoints(obsId, final.points ?? []);
   await clearTracker();
 }
 
@@ -78,7 +81,7 @@ export async function startObservationTracking(o: Observation): Promise<boolean>
   if (!isNativeApp()) return false;
   const st = await trackerStatus();
   if (st.running && st.obsId === o.id) return true;
-  if (st.running && st.obsId === FORM_TRACK_ID) return false; // the form is recording
+  if (st.running && isSpecialId(st.obsId)) return false; // the form (or the Settings test) is recording
   if (st.obsId && st.obsId !== o.id) await finish(st);
   const ok = await startTracker(o.id, titleOf(o), detailOf(o));
   if (ok) await LocalNotifications.cancel({ notifications: [{ id: ACTIVE_NOTIFICATION_ID }] }).catch(() => undefined);
@@ -88,7 +91,7 @@ export async function startObservationTracking(o: Observation): Promise<boolean>
 /** "עצירת המסלול" from the app — the observation itself stays open. */
 export async function stopObservationTracking(): Promise<void> {
   const st = await trackerStatus();
-  if (st.obsId && st.obsId !== FORM_TRACK_ID) await finish(st);
+  if (st.obsId && !isSpecialId(st.obsId)) await finish(st);
   await refreshActiveObservation();
 }
 
@@ -109,7 +112,7 @@ export function refreshActiveObservation(): Promise<void> {
   refreshing ??= (async () => {
     const active = await getActiveObservation();
     let st = await trackerStatus();
-    if (st.obsId && st.obsId !== FORM_TRACK_ID) {
+    if (st.obsId && !isSpecialId(st.obsId)) {
       const stillOpen = active && active.id === st.obsId;
       if (!st.running || !stillOpen) {
         await finish(st);

@@ -24,6 +24,9 @@ import {
   isInactivityEnabled, setInactivityEnabled,
   checkAndNotify, type NotifPermission,
 } from '../lib/notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { trackerDiagnostics, openPhoneSettings, ensureTrackerPermission, trackerStatus, startTracker, stopTracker, clearTracker, type TrackerDiagnostics } from '../lib/tracker';
+import { fmtDistance } from '../lib/gps-track';
 import { pickLocation, type LatLng } from '../lib/location-picker';
 import { toast, confirmDialog, fmtDateTime, showModal } from '../lib/ui';
 import { isPatternLockEnabled, clearPatternLock, renderPatternSetup } from '../lib/pattern-lock';
@@ -412,8 +415,9 @@ function notificationsHtml(notifSupported: boolean, notifPermission: NotifPermis
           הדפדפן או המכשיר הזה אינו תומך בהתראות.
         </p>` : `
         <p style="font-size:.9rem;color:var(--ink-soft);margin-top:0">
-          התראות מקומיות בלבד — נבדקות ומוצגות רק כשהאפליקציה נפתחת במכשיר זה,
-          ללא שרת דחיפה מרוחק. ההגדרה נשמרת במכשיר זה בלבד ואינה מסתנכרנת.
+          ${isNativeApp()
+            ? 'תזכורות שהטלפון מתזמן מראש ומציג גם כשהאפליקציה סגורה. ההגדרה נשמרת בטלפון זה בלבד.'
+            : 'התראות מקומיות בלבד — נבדקות ומוצגות רק כשהאפליקציה נפתחת במכשיר זה, ללא שרת דחיפה מרוחק. ההגדרה נשמרת במכשיר זה בלבד ואינה מסתנכרנת.'}
         </p>
         <label class="notif-toggle-row">
           <span>הפעלת התראות</span>
@@ -436,10 +440,98 @@ function notificationsHtml(notifSupported: boolean, notifPermission: NotifPermis
           </label>
         </div>`}
     </div>
+    ${isNativeApp() ? `
+    <div class="settings-card">
+      <h3>${icon('check')} בדיקת התראות ומסלול</h3>
+      <p style="font-size:.9rem;color:var(--ink-soft);margin-top:0">מה הטלפון מאפשר לאפליקציה. כל שורה עם ✗ או ⚠ עלולה לעצור התראות או הקלטת מסלול ברקע.</p>
+      <div id="s-diag" class="diag-list">בודק...</div>
+      <div class="modal-actions" style="justify-content:flex-start">
+        <button type="button" class="btn" id="s-diag-test-notif">שליחת התראת בדיקה</button>
+        <button type="button" class="btn" id="s-diag-test-track">בדיקת הקלטת מסלול (20 שניות)</button>
+      </div>
+    </div>` : ''}
   `;
 }
 
+type DiagFix = 'notif-permission' | 'notifications' | 'location' | 'battery' | 'alarms';
+
+/** The Android app's checklist (above): each line ✓ / ✗ / ⚠ with a fix button. */
+async function renderDiagnostics(): Promise<void> {
+  const box = container.querySelector<HTMLElement>('#s-diag');
+  if (!box) return;
+  let d: TrackerDiagnostics;
+  try { d = await trackerDiagnostics(); } catch (err) {
+    box.textContent = `לא הצלחתי לבדוק: ${(err as Error).message}`;
+    return;
+  }
+  const off = (id: string): boolean => d.channels[id] === 0;
+  const row = (state: 'ok' | 'bad' | 'warn', text: string, fix?: DiagFix, fixLabel = 'תיקון'): string => `
+    <div class="diag-row diag-${state}">
+      <span class="diag-mark">${state === 'ok' ? '✓' : state === 'bad' ? '✗' : '⚠'}</span>
+      <span class="diag-text">${text}</span>
+      ${fix && state !== 'ok' ? `<button type="button" class="btn btn-sm" data-diag-fix="${fix}">${fixLabel}</button>` : ''}
+    </div>`;
+  const t = d.tracker;
+  box.innerHTML = [
+    row(d.notificationsEnabled ? 'ok' : 'bad', d.notificationsEnabled ? 'התראות מאושרות לאפליקציה' : 'התראות חסומות לאפליקציה — שום התראה לא תופיע, גם לא של הקלטת המסלול', 'notif-permission', 'לאישור'),
+    row(off('tracking') || off('active-obs') || off('reminders-popup') ? 'bad' : 'ok',
+      off('tracking') || off('active-obs') || off('reminders-popup')
+        ? `סוג התראה כבוי בטלפון: ${[off('tracking') && '"תצפית פעילה ומסלול"', off('active-obs') && '"תצפית פעילה"', off('reminders-popup') && '"תזכורות"'].filter(Boolean).join(', ')}`
+        : 'כל סוגי ההתראות פעילים', 'notifications', 'להגדרות'),
+    row(d.location ? 'ok' : 'bad', d.location ? 'הרשאת מיקום מאושרת' : 'אין הרשאת מיקום — המסלול לא יוקלט', 'location', 'לאישור'),
+    row(d.batteryUnrestricted ? 'ok' : 'warn', d.batteryUnrestricted ? 'סוללה: ללא הגבלה' : `סוללה: מוגבלת — ${d.manufacturer.toLowerCase() === 'samsung' ? 'בסמסונג זה ' : ''}עלול לעצור הקלטה ארוכה ברקע`, 'battery', 'לשחרור'),
+    row(d.exactAlarms ? 'ok' : 'warn', d.exactAlarms ? 'תזכורות בזמן מדויק' : 'תזכורות עלולות להגיע באיחור של כמה דקות', 'alarms', 'לאישור'),
+    row(t.running ? 'ok' : 'warn', t.running
+      ? `מסלול מוקלט עכשיו: ${t.count} נקודות, ${fmtDistance(t.distance)}`
+      : 'לא מוקלט מסלול כרגע (מוקלט כשטופס "תצפית חדשה" פתוח או כשתצפית פתוחה)'),
+    `<p class="hint">אנדרואיד ${d.sdk} · גרסה ${__APP_VERSION__ || '—'}</p>`,
+  ].join('');
+}
+
+async function onDiagFix(fix: DiagFix): Promise<void> {
+  if (fix === 'notif-permission') {
+    if ((await requestPermission()) !== 'granted') await openPhoneSettings('notifications');
+  } else if (fix === 'location') {
+    if (!(await ensureTrackerPermission())) await openPhoneSettings('app');
+  } else {
+    await openPhoneSettings(fix);
+  }
+  void renderDiagnostics();
+}
+
+function wireDiagnostics(): void {
+  if (!container.querySelector('#s-diag')) return;
+  void renderDiagnostics();
+  container.querySelector('#s-diag')!.addEventListener('click', (e) => {
+    const fix = (e.target as HTMLElement).closest<HTMLElement>('[data-diag-fix]')?.dataset.diagFix as DiagFix | undefined;
+    if (fix) void onDiagFix(fix);
+  });
+  container.querySelector('#s-diag-test-notif')?.addEventListener('click', () => {
+    void LocalNotifications.schedule({ notifications: [{
+      id: 2999, title: 'בדיקה מיומן הצפרות', body: 'אם רואים את זה — ההתראות עובדות.',
+      channelId: 'reminders-popup', smallIcon: 'ic_stat_birds',
+    }] }).then(() => toast('נשלחה התראת בדיקה')).catch((err: unknown) => toast(`ההתראה נכשלה: ${(err as Error).message}`, true, 6000));
+  });
+  container.querySelector('#s-diag-test-track')?.addEventListener('click', () => {
+    void (async () => {
+      const st = await trackerStatus();
+      if (st.running) { toast('כבר מוקלט מסלול — ההתראה שלו אמורה להופיע למעלה'); return; }
+      if (!(await startTracker('__test__', 'בדיקת הקלטת מסלול', 'הבדיקה תיעצר לבד בעוד 20 שניות'))) { toast('אין הרשאת מיקום', true); return; }
+      toast('הקלטת בדיקה התחילה — התראה אמורה להופיע למעלה');
+      setTimeout(() => { void renderDiagnostics(); }, 4000);
+      setTimeout(() => { void stopTracker().then(() => clearTracker()).then(() => renderDiagnostics()); }, 20000);
+    })().catch((err: unknown) => toast(`הבדיקה נכשלה: ${(err as Error).message}`, true, 7000));
+  });
+  // back from the phone's settings — show the new state
+  const onVisible = (): void => {
+    if (!document.body.contains(container.querySelector('#s-diag'))) { document.removeEventListener('visibilitychange', onVisible); return; }
+    if (document.visibilityState === 'visible') void renderDiagnostics();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+}
+
 function wireNotifications(): void {
+  wireDiagnostics();
   container.querySelector('#s-notif-enabled')?.addEventListener('change', (e) => void onNotifEnabledChange(e));
   container.querySelector('#s-notif-migration')?.addEventListener('change', (e) => {
     void setMigrationEnabled((e.target as HTMLInputElement).checked);
