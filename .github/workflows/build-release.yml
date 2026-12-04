@@ -131,7 +131,7 @@ jobs:
         if: steps.key.outputs.skip != '1'
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22  # @capacitor/cli 8 needs Node 22+
           cache: npm
 
       - name: Setup Java
