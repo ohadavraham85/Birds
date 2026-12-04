@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 59, date: '2026-12-04',
+    title: 'סמל האפליקציה בלי רקע',
+    items: [
+      'בסמל של אפליקציית האנדרואיד מופיע רק הינשוף, בלי הרקע הבהיר ובלי הכיתוב, כך שהוא נראה טוב על כל טפט.',
+    ],
+  },
+  {
     id: 58, date: '2026-12-04',
     title: 'הסמל של האפליקציה באנדרואיד',
     items: [
