@@ -158,7 +158,14 @@ jobs:
           BIRDS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           export BIRDS_KEYSTORE="$RUNNER_TEMP/birds.jks"
-          echo "$KS" | base64 -d > "$BIRDS_KEYSTORE"
+          # A secret pasted from a chat or a text file may carry line breaks
+          # or spaces — drop them before decoding.
+          printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > "$BIRDS_KEYSTORE"
+          export BIRDS_KEYSTORE_PASSWORD="$(printf '%s' "$BIRDS_KEYSTORE_PASSWORD" | tr -d ' \r\n\t')"
+          if ! keytool -list -keystore "$BIRDS_KEYSTORE" -storepass "$BIRDS_KEYSTORE_PASSWORD" -alias birds > /dev/null; then
+            echo "::error::The signing key or its password in the repository secrets is wrong (ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD)."
+            exit 1
+          fi
           cd android
           ./gradlew assembleRelease --no-daemon -PappVersion=${{ needs.build-release.outputs.version }}
           rm -f "$BIRDS_KEYSTORE"
