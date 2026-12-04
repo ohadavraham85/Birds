@@ -197,7 +197,6 @@ function reminder(id: number, title: string, body: string, when: Date, url: stri
 /** Reads the permission and creates the notification channels. Call once at startup. */
 export async function initNativeNotifications(): Promise<void> {
   if (!isNativeApp()) return;
-  await LocalNotifications.createChannel({ id: 'active-obs', name: 'תצפית פעילה', description: 'ההתראה הקבועה בזמן שתצפית פתוחה', importance: 2, visibility: 1 });
   // High importance: the reminder pops up as a banner at the top of the
   // screen, not only into the notification shade. (A channel's importance
   // can't be raised once created, hence a new id for the earlier 'reminders'.)

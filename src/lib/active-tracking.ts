@@ -6,21 +6,18 @@
  * notification, or another device) the route is saved as its track.
  * Nothing here runs in a browser. */
 
-import { LocalNotifications } from '@capacitor/local-notifications';
 import { isNativeApp } from './native';
 import { getObservation, getTrack, saveTrack } from '../db/repository';
 import { getActiveObservation } from './voice-assistant';
 import { entriesOf } from './observation';
 import { classify, totalDistanceMeters } from './gps-track';
 import { renderTrackPreview } from './track-preview';
-import { startTracker, stopTracker, clearTracker, trackerStatus, updateTracker, type TrackerState } from './tracker';
+import { startTracker, stopTracker, clearTracker, trackerStatus, updateTracker, showActiveNotification, hideActiveNotification, type TrackerState } from './tracker';
 import type { Observation, TrackPoint } from '../types';
 
 /** The form's recording and the Settings test aren't an observation's route. */
 const isSpecialId = (id: string): boolean => id.startsWith('__');
 
-/** The plain "תצפית פעילה" notification (when no route is recorded). */
-export const ACTIVE_NOTIFICATION_ID = 1001;
 const AUTO_TRACK_KEY = 'birds-auto-track';
 
 /** Record the route of every observation opened on this phone (default on). */
@@ -84,7 +81,7 @@ export async function startObservationTracking(o: Observation): Promise<boolean>
   if (st.running && isSpecialId(st.obsId)) return false; // the form (or the Settings test) is recording
   if (st.obsId && st.obsId !== o.id) await finish(st);
   const ok = await startTracker(o.id, titleOf(o), detailOf(o));
-  if (ok) await LocalNotifications.cancel({ notifications: [{ id: ACTIVE_NOTIFICATION_ID }] }).catch(() => undefined);
+  if (ok) await hideActiveNotification().catch(() => undefined);
   return ok;
 }
 
@@ -122,20 +119,16 @@ export function refreshActiveObservation(): Promise<void> {
     const recording = !!active && st.running && st.obsId === active.id;
     if (recording) await updateTracker(titleOf(active), detailOf(active));
     if (active && !recording) {
-      await LocalNotifications.schedule({ notifications: [{
-        id: ACTIVE_NOTIFICATION_ID,
+      const n = entriesOf(active).filter((e) => e.species).length;
+      await showActiveNotification({
+        obsId: active.id,
         title: titleOf(active),
-        body: detailOf(active),
-        largeBody: `${detailOf(active)}\nלחיצה פותחת את התצפית.`,
-        ongoing: true,
-        autoCancel: false,
-        channelId: 'active-obs',
-        actionTypeId: 'active-obs',
-        smallIcon: 'ic_stat_birds',
-        extra: { url: `birds://observation?id=${encodeURIComponent(active.id)}` },
-      }] }).catch(() => undefined);
+        text: detailOf(active),
+        chip: n ? `${n} מינים` : 'תצפית',
+        since: new Date(active.startTime || active.dateTime).getTime(),
+      }).catch(() => undefined);
     } else {
-      await LocalNotifications.cancel({ notifications: [{ id: ACTIVE_NOTIFICATION_ID }] }).catch(() => undefined);
+      await hideActiveNotification().catch(() => undefined);
     }
   })().finally(() => { refreshing = null; });
   return refreshing;

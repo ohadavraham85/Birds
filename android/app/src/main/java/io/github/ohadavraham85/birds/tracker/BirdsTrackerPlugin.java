@@ -98,6 +98,27 @@ public class BirdsTrackerPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The open observation's notification while no route is recorded
+     * (src/lib/active-tracking.ts). */
+    @PluginMethod
+    public void showActive(PluginCall call) {
+        Context c = getContext();
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.notify(LiveNotification.ACTIVE_ID, LiveNotification.active(c,
+                call.getString("obsId", ""), call.getString("title", "תצפית פעילה"), call.getString("text", ""),
+                call.getString("chip", "תצפית"), call.getLong("since", System.currentTimeMillis())));
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void hideActive(PluginCall call) {
+        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(LiveNotification.ACTIVE_ID);
+        call.resolve();
+    }
+
     /** What could keep notifications or the background route from working —
      * shown in Settings ← התראות (src/views/settings.ts). */
     @PluginMethod
@@ -124,6 +145,14 @@ public class BirdsTrackerPlugin extends Plugin {
             }
         }
         o.put("channels", channels);
+        o.put("promotedAllowed", LiveNotification.promotedAllowed(c));
+        JSArray shown = new JSArray();
+        if (Build.VERSION.SDK_INT >= 23) {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) shown.put(n.getId());
+        }
+        o.put("shown", shown);
+        o.put("lastError", TrackerService.prefs(c).getString("lastError", ""));
         o.put("tracker", state(c, -1));
         call.resolve(o);
     }
@@ -138,6 +167,8 @@ public class BirdsTrackerPlugin extends Plugin {
             i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName());
         } else if ("battery".equals(what)) {
             i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.getPackageName()));
+        } else if ("promoted".equals(what) && Build.VERSION.SDK_INT >= 36) {
+            i = new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName());
         } else if ("alarms".equals(what) && Build.VERSION.SDK_INT >= 31) {
             i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + c.getPackageName()));
         } else {

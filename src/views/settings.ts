@@ -25,7 +25,7 @@ import {
   checkAndNotify, type NotifPermission,
 } from '../lib/notifications';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { trackerDiagnostics, openPhoneSettings, ensureTrackerPermission, trackerStatus, startTracker, stopTracker, clearTracker, type TrackerDiagnostics } from '../lib/tracker';
+import { trackerDiagnostics, openPhoneSettings, ensureTrackerPermission, trackerStatus, startTracker, stopTracker, clearTracker, TRACKING_NOTIFICATION_ID, type TrackerDiagnostics } from '../lib/tracker';
 import { fmtDistance } from '../lib/gps-track';
 import { pickLocation, type LatLng } from '../lib/location-picker';
 import { toast, confirmDialog, fmtDateTime, showModal } from '../lib/ui';
@@ -445,6 +445,7 @@ function notificationsHtml(notifSupported: boolean, notifPermission: NotifPermis
       <h3>${icon('check')} בדיקת התראות ומסלול</h3>
       <p style="font-size:.9rem;color:var(--ink-soft);margin-top:0">מה הטלפון מאפשר לאפליקציה. כל שורה עם ✗ או ⚠ עלולה לעצור התראות או הקלטת מסלול ברקע.</p>
       <div id="s-diag" class="diag-list">בודק...</div>
+      <p class="settings-status" id="s-diag-result" hidden></p>
       <div class="modal-actions" style="justify-content:flex-start">
         <button type="button" class="btn" id="s-diag-test-notif">שליחת התראת בדיקה</button>
         <button type="button" class="btn" id="s-diag-test-track">בדיקת הקלטת מסלול (20 שניות)</button>
@@ -453,7 +454,7 @@ function notificationsHtml(notifSupported: boolean, notifPermission: NotifPermis
   `;
 }
 
-type DiagFix = 'notif-permission' | 'notifications' | 'location' | 'battery' | 'alarms';
+type DiagFix = 'notif-permission' | 'notifications' | 'location' | 'battery' | 'alarms' | 'promoted';
 
 /** The Android app's checklist (above): each line ✓ / ✗ / ⚠ with a fix button. */
 async function renderDiagnostics(): Promise<void> {
@@ -474,18 +475,27 @@ async function renderDiagnostics(): Promise<void> {
   const t = d.tracker;
   box.innerHTML = [
     row(d.notificationsEnabled ? 'ok' : 'bad', d.notificationsEnabled ? 'התראות מאושרות לאפליקציה' : 'התראות חסומות לאפליקציה — שום התראה לא תופיע, גם לא של הקלטת המסלול', 'notif-permission', 'לאישור'),
-    row(off('tracking') || off('active-obs') || off('reminders-popup') ? 'bad' : 'ok',
-      off('tracking') || off('active-obs') || off('reminders-popup')
-        ? `סוג התראה כבוי בטלפון: ${[off('tracking') && '"תצפית פעילה ומסלול"', off('active-obs') && '"תצפית פעילה"', off('reminders-popup') && '"תזכורות"'].filter(Boolean).join(', ')}`
+    row(off('observation-live') || off('reminders-popup') ? 'bad' : 'ok',
+      off('observation-live') || off('reminders-popup')
+        ? `סוג התראה כבוי בטלפון: ${[off('observation-live') && '"תצפית פתוחה ומסלול"', off('reminders-popup') && '"תזכורות"'].filter(Boolean).join(', ')}`
         : 'כל סוגי ההתראות פעילים', 'notifications', 'להגדרות'),
+    ...(d.sdk >= 36 ? [row(d.promotedAllowed ? 'ok' : 'warn', d.promotedAllowed ? 'עדכונים חיים מאושרים — תצפית פתוחה מוצגת בראש המסך' : 'עדכונים חיים (Live Updates) כבויים — התצפית הפתוחה לא תוצג בראש המסך', 'promoted', 'להפעלה')] : []),
     row(d.location ? 'ok' : 'bad', d.location ? 'הרשאת מיקום מאושרת' : 'אין הרשאת מיקום — המסלול לא יוקלט', 'location', 'לאישור'),
     row(d.batteryUnrestricted ? 'ok' : 'warn', d.batteryUnrestricted ? 'סוללה: ללא הגבלה' : `סוללה: מוגבלת — ${d.manufacturer.toLowerCase() === 'samsung' ? 'בסמסונג זה ' : ''}עלול לעצור הקלטה ארוכה ברקע`, 'battery', 'לשחרור'),
     row(d.exactAlarms ? 'ok' : 'warn', d.exactAlarms ? 'תזכורות בזמן מדויק' : 'תזכורות עלולות להגיע באיחור של כמה דקות', 'alarms', 'לאישור'),
     row(t.running ? 'ok' : 'warn', t.running
       ? `מסלול מוקלט עכשיו: ${t.count} נקודות, ${fmtDistance(t.distance)}`
       : 'לא מוקלט מסלול כרגע (מוקלט כשטופס "תצפית חדשה" פתוח או כשתצפית פתוחה)'),
+    ...(d.lastError ? [row('bad', `ההקלטה האחרונה לא הצליחה להתחיל: ${escapeHtml(d.lastError)}`)] : []),
     `<p class="hint">אנדרואיד ${d.sdk} · גרסה ${__APP_VERSION__ || '—'}</p>`,
   ].join('');
+}
+
+function showDiagResult(text: string): void {
+  const el = container.querySelector<HTMLElement>('#s-diag-result');
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = false;
 }
 
 async function onDiagFix(fix: DiagFix): Promise<void> {
@@ -510,15 +520,30 @@ function wireDiagnostics(): void {
     void LocalNotifications.schedule({ notifications: [{
       id: 2999, title: 'בדיקה מיומן הצפרות', body: 'אם רואים את זה — ההתראות עובדות.',
       channelId: 'reminders-popup', smallIcon: 'ic_stat_birds',
-    }] }).then(() => toast('נשלחה התראת בדיקה')).catch((err: unknown) => toast(`ההתראה נכשלה: ${(err as Error).message}`, true, 6000));
+    }] })
+      .then(() => new Promise((r) => setTimeout(r, 1500)))
+      .then(() => trackerDiagnostics())
+      .then((d) => showDiagResult(d.shown.includes(2999)
+        ? '✓ התראת הבדיקה מוצגת בשורת ההתראות של הטלפון.'
+        : '✗ התראת הבדיקה נשלחה אבל הטלפון לא מציג אותה.'))
+      .catch((err: unknown) => showDiagResult(`✗ ההתראה נכשלה: ${(err as Error).message}`));
   });
   container.querySelector('#s-diag-test-track')?.addEventListener('click', () => {
     void (async () => {
       const st = await trackerStatus();
       if (st.running) { toast('כבר מוקלט מסלול — ההתראה שלו אמורה להופיע למעלה'); return; }
       if (!(await startTracker('__test__', 'בדיקת הקלטת מסלול', 'הבדיקה תיעצר לבד בעוד 20 שניות'))) { toast('אין הרשאת מיקום', true); return; }
-      toast('הקלטת בדיקה התחילה — התראה אמורה להופיע למעלה');
-      setTimeout(() => { void renderDiagnostics(); }, 4000);
+      showDiagResult('הקלטת בדיקה התחילה — בודק את ההתראה שלה...');
+      setTimeout(() => {
+        void trackerDiagnostics().then((d) => {
+          void renderDiagnostics();
+          showDiagResult(d.shown.includes(TRACKING_NOTIFICATION_ID)
+            ? `✓ הקלטת המסלול רצה וההתראה שלה מוצגת (${d.tracker.count} נקודות עד עכשיו). הבדיקה תיעצר לבד.`
+            : d.tracker.running
+              ? '✗ ההקלטה רצה אבל הטלפון לא מציג את ההתראה שלה.'
+              : `✗ ההקלטה לא התחילה${d.lastError ? `: ${d.lastError}` : ''}.`);
+        });
+      }, 4000);
       setTimeout(() => { void stopTracker().then(() => clearTracker()).then(() => renderDiagnostics()); }, 20000);
     })().catch((err: unknown) => toast(`הבדיקה נכשלה: ${(err as Error).message}`, true, 7000));
   });

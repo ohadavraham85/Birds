@@ -30,7 +30,9 @@ const BirdsTracker = registerPlugin<{
   points(o: { from: number }): Promise<TrackerState>;
   clear(): Promise<void>;
   diagnostics(): Promise<TrackerDiagnostics>;
-  openSettings(o: { what: 'notifications' | 'battery' | 'alarms' | 'app' }): Promise<void>;
+  openSettings(o: { what: PhoneSettingsPage }): Promise<void>;
+  showActive(o: { obsId: string; title: string; text: string; chip: string; since: number }): Promise<void>;
+  hideActive(): Promise<void>;
   checkPermissions(): Promise<Perms>;
   requestPermissions(o?: { permissions: ('location' | 'notifications')[] }): Promise<Perms>;
 }>('BirdsTracker');
@@ -44,11 +46,26 @@ export interface TrackerDiagnostics {
   exactAlarms: boolean;
   /** Notification channel id → importance (0 = turned off by the user). */
   channels: Record<string, number>;
+  /** Android 16+: Live Updates (the chip at the top of the screen) allowed. */
+  promotedAllowed: boolean;
+  /** Ids of the app's notifications shown right now. */
+  shown: number[];
+  /** Why the recorder last failed to start, if it did. */
+  lastError: string;
   tracker: TrackerState;
 }
 
+export type PhoneSettingsPage = 'notifications' | 'battery' | 'alarms' | 'promoted' | 'app';
+
+/** The open observation's notification while no route is recorded. */
+export const showActiveNotification = (o: { obsId: string; title: string; text: string; chip: string; since: number }): Promise<void> => BirdsTracker.showActive(o);
+export const hideActiveNotification = (): Promise<void> => BirdsTracker.hideActive();
+/** Notification ids: the open observation, and the route recording. */
+export const ACTIVE_NOTIFICATION_ID = 1001;
+export const TRACKING_NOTIFICATION_ID = 4242;
+
 export const trackerDiagnostics = (): Promise<TrackerDiagnostics> => BirdsTracker.diagnostics();
-export const openPhoneSettings = (what: 'notifications' | 'battery' | 'alarms' | 'app'): Promise<void> => BirdsTracker.openSettings({ what });
+export const openPhoneSettings = (what: PhoneSettingsPage): Promise<void> => BirdsTracker.openSettings({ what });
 
 /** The recording of a new observation's form, before it has an id. */
 export const FORM_TRACK_ID = '__form__';

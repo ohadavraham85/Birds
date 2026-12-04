@@ -2,7 +2,6 @@ package io.github.ohadavraham85.birds.tracker;
 
 import android.annotation.SuppressLint;
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
@@ -49,7 +48,6 @@ public class TrackerService extends Service implements LocationListener, SensorE
     static final String ACTION_UPDATE = "update";
     static final String PREFS = "birds_tracker";
     static final String FILE = "track_points.csv";
-    static final String CHANNEL = "tracking";
     static final int NOTIFICATION_ID = 4242;
 
     /** Fix interval / distance while walking. */
@@ -142,6 +140,7 @@ public class TrackerService extends Service implements LocationListener, SensorE
                 anchor = null;
             }
             p.edit()
+                .remove("lastError")
                 .putBoolean("running", true)
                 .putString("obsId", obsId)
                 .putString("title", intent.getStringExtra("title"))
@@ -163,13 +162,13 @@ public class TrackerService extends Service implements LocationListener, SensorE
     }
 
     private void startInForeground() {
-        ensureChannel(this);
+        LiveNotification.ensureChannel(this);
         int type = Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0;
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type);
         } catch (Exception e) {
             // e.g. the location permission was taken away — nothing to record
-            prefs(this).edit().putBoolean("running", false).apply();
+            prefs(this).edit().putBoolean("running", false).putString("lastError", e.getClass().getSimpleName() + ": " + e.getMessage()).apply();
             stopSelf();
         }
     }
@@ -277,16 +276,6 @@ public class TrackerService extends Service implements LocationListener, SensorE
         if (nm != null && running) nm.notify(NOTIFICATION_ID, buildNotification());
     }
 
-    static void ensureChannel(Context c) {
-        if (Build.VERSION.SDK_INT < 26) return;
-        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "תצפית פעילה ומסלול", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("ההתראה הקבועה בזמן שתצפית פתוחה ומסלול מוקלט");
-        ch.setShowBadge(false);
-        nm.createNotificationChannel(ch);
-    }
-
     static String fmtDistance(float meters) {
         return meters < 1000 ? Math.round(meters) + " מ'" : String.format(Locale.US, "%.1f ק\"מ", meters / 1000f);
     }
@@ -296,38 +285,24 @@ public class TrackerService extends Service implements LocationListener, SensorE
         String obsId = p.getString("obsId", "");
         String title = p.getString("title", null);
         String detail = p.getString("detail", null);
-        String route = "מסלול " + fmtDistance(p.getFloat("distance", 0f)) + " · " + (moving ? "בתנועה" : "עומד במקום (חוסך סוללה)");
+        float distance = p.getFloat("distance", 0f);
+        String route = "מסלול " + fmtDistance(distance) + " · " + (moving ? "בתנועה" : "עומד במקום (חוסך סוללה)");
         String text = detail != null && !detail.isEmpty() ? detail + "\n" + route : route;
-
-        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("birds://observation?id=" + Uri.encode(obsId)));
-        open.setPackage(getPackageName());
-        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent openPi = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-        Intent assist = new Intent(Intent.ACTION_VIEW, Uri.parse("birds://assistant"));
-        assist.setPackage(getPackageName());
-        assist.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent assistPi = PendingIntent.getActivity(this, 2, assist, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // the form's own recording (and the Settings test) aren't an observation yet
+        boolean special = obsId.startsWith("__");
 
         Intent stop = new Intent(this, TrackerService.class).setAction(ACTION_STOP);
         PendingIntent stopPi = PendingIntent.getService(this, 3, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        return new NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_birds)
-            .setContentTitle(title != null && !title.isEmpty() ? title : "תצפית פעילה")
-            .setContentText(route)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(true)
-            .setWhen(p.getLong("startedAt", System.currentTimeMillis()))
-            .setUsesChronometer(true)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
+        NotificationCompat.Builder b = LiveNotification.builder(this,
+                title != null && !title.isEmpty() ? title : "תצפית פעילה", route, text, fmtDistance(distance),
+                p.getLong("startedAt", System.currentTimeMillis()))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentIntent(openPi)
-            .addAction(0, "הוספה בקול", assistPi)
-            .addAction(0, "עצירת המסלול", stopPi)
-            .build();
+            .setContentIntent(special ? LiveNotification.openApp(this) : LiveNotification.link(this, 1, "birds://observation?id=" + Uri.encode(obsId)))
+            .addAction(0, "הוספה בקול", LiveNotification.link(this, 2, "birds://assistant"));
+        if (!special) b.addAction(0, "עצירת המסלול", stopPi);
+        if (!special) b.addAction(0, "סגירת התצפית", LiveNotification.link(this, 4, "birds://close?id=" + Uri.encode(obsId)));
+        return b.build();
     }
 
     private void shutdown() {

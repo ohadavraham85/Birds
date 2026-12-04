@@ -31,6 +31,22 @@ export function openAppLink(raw: string): void {
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
+    // buttons of the open observation's notification (lib/active-tracking.ts)
+    case 'track':
+      void getActiveObservation().then(async (o) => {
+        if (!o || (id && o.id !== id)) return;
+        toast(await startObservationTracking(o) ? 'המסלול מוקלט' : 'אין הרשאת מיקום — אפשר לאשר אותה בהגדרות הטלפון', false, 5000);
+        await refreshActiveObservation();
+      });
+      break;
+    case 'close':
+      void getActiveObservation().then(async (o) => {
+        if (!o || (id && o.id !== id)) { toast('התצפית כבר סגורה'); return; }
+        const r = await closeActiveObservation();
+        toast(r.reply.split('\n')[0]!, false, 5000);
+        navigate('detail', { viewId: o.id });
+      });
+      break;
     default: navigate('home');
   }
 }
@@ -67,26 +83,9 @@ export async function setupAppLinks(): Promise<void> {
 /** Notifications in the top bar: taps and buttons, the open observation's
  * notification and route (lib/active-tracking.ts), and the reminders. */
 async function setupNotifications(): Promise<void> {
-  await LocalNotifications.registerActionTypes({ types: [{ id: 'active-obs', actions: [
-    { id: 'assistant', title: 'הוספה בקול' },
-    { id: 'track', title: 'הקלטת מסלול' },
-    { id: 'close', title: 'סגירת התצפית' },
-  ] }] });
-  await LocalNotifications.addListener('localNotificationActionPerformed', ({ actionId, notification }) => {
+  // reminders: a tap opens what they're about
+  await LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
     const url = String((notification.extra as { url?: string } | undefined)?.url || '');
-    if (actionId === 'assistant') { openAppLink('birds://assistant'); return; }
-    if (actionId === 'close') {
-      void closeActiveObservation().then((r) => toast(r.reply.split('\n')[0]!, false, 5000));
-      return;
-    }
-    if (actionId === 'track') {
-      void getActiveObservation().then(async (o) => {
-        if (!o) return;
-        toast(await startObservationTracking(o) ? 'המסלול מוקלט' : 'אין הרשאת מיקום — אפשר לאשר אותה בהגדרות הטלפון', false, 5000);
-        await refreshActiveObservation();
-      });
-      return;
-    }
     if (url) openAppLink(url);
   });
   window.addEventListener('birds:observation-opened', (e) => { void onObservationOpened(String((e as CustomEvent).detail)); });
