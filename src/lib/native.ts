@@ -2,12 +2,22 @@
  * capacitor.config.ts) has to do things differently from the website.
  * Everything else is the same code on both. */
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 /** True inside the Android app, false in a browser (computer or phone). */
 export function isNativeApp(): boolean {
   return Capacitor.isNativePlatform();
 }
+
+/** The app's own updater (android/…/AppUpdatePlugin.java). */
+export const AppUpdate = registerPlugin<{
+  exists(options: { url: string }): Promise<{ exists: boolean }>;
+  install(options: { url: string }): Promise<void>;
+}>('AppUpdate');
+
+/** Where CI puts the APK of a given release. */
+export const apkUrl = (version: string): string =>
+  `https://github.com/ohadavraham85/Birds/releases/download/v${version}/birds.apk`;
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

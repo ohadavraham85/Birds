@@ -34,7 +34,7 @@ import * as speciesView from './views/species';
 import * as galleryView from './views/gallery';
 import * as settingsView from './views/settings';
 import * as seriesView from './views/series';
-import { isNativeApp } from './lib/native';
+import { isNativeApp, AppUpdate, apkUrl } from './lib/native';
 import { setupAppLinks } from './lib/app-links';
 import { startWidgetSync } from './lib/widgets';
 
@@ -222,9 +222,10 @@ async function setupVersionBadge(): Promise<void> {
 }
 
 /** In the Android app the bundled version.json never changes — the newest
- * one is on the website, and the newest APK sits on the latest GitHub release. */
+ * one is on the website, and each release's APK sits on its GitHub release. */
 const WEBSITE_VERSION_URL = 'https://ohadavraham85.github.io/Birds/version.json';
-const LATEST_APK_URL = 'https://github.com/ohadavraham85/Birds/releases/latest/download/birds.apk';
+/** The release whose APK the banner offers (Android app only). */
+let pendingApkVersion = '';
 
 async function fetchDeployedVersion(): Promise<string> {
   try {
@@ -247,9 +248,13 @@ async function showUpdateAvailable(knownNext?: string): Promise<void> {
     ? `עדכון זמין: מגרסה ${current} לגרסה ${next}`
     : next ? `עדכון זמין לגרסה ${next}` : 'גרסה חדשה זמינה';
   if (isNativeApp()) {
+    // The website goes live a few minutes before that release's APK is
+    // built — offer the update only once the APK is really there.
+    if (!next || !(await AppUpdate.exists({ url: apkUrl(next) }).catch(() => ({ exists: false }))).exists) return;
+    pendingApkVersion = next;
     // The app updates by installing the new APK over this one (data stays).
     const btn = document.getElementById('update-banner-btn');
-    if (btn) btn.textContent = 'הורדה';
+    if (btn) btn.textContent = 'עדכון';
   }
   const banner = document.getElementById('update-banner');
   const label = document.getElementById('update-banner-text');
@@ -381,8 +386,19 @@ async function init(): Promise<void> {
   };
   const updateBtn = document.getElementById('update-banner-btn') as HTMLButtonElement | null;
   updateBtn?.addEventListener('click', () => {
-    // An outside address opens in the phone's browser, which downloads it.
-    if (isNativeApp()) { window.location.href = LATEST_APK_URL; return; }
+    if (isNativeApp()) {
+      // Downloads the APK and opens Android's "update this app?" screen.
+      const url = apkUrl(pendingApkVersion);
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'מוריד...';
+      void AppUpdate.install({ url })
+        .catch(() => {
+          toast('ההורדה בתוך האפליקציה לא הצליחה — פותח בדפדפן', true, 5000);
+          window.location.href = url; // the phone's browser downloads it
+        })
+        .finally(() => { updateBtn.disabled = false; updateBtn.textContent = 'עדכון'; });
+      return;
+    }
     updateBtn.disabled = true;
     updateBtn.textContent = 'מעדכן...';
     applyUpdate();
