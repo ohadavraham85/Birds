@@ -3,8 +3,8 @@
  * Precaches the app shell for offline use, runtime-caches OSM map tiles,
  * and focuses/opens the app when a local notification is tapped. */
 
-import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
-import { registerRoute } from 'workbox-routing';
+import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching';
+import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
@@ -26,7 +26,17 @@ self.addEventListener('message', (event) => {
 clientsClaim();
 
 cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST);
+// Any URL parameter is ignored when matching the precache, so e.g. an asset
+// requested as "x.js?v=2" is still found offline.
+precacheAndRoute(self.__WB_MANIFEST, { ignoreURLParametersMatching: [/.*/] });
+
+// Opening the app is always served the precached shell, whatever the exact
+// address: with a "?..." (a shared link, a notification, a launcher that adds
+// one), without the trailing index.html, or a path inside the app. Without
+// this only the bare start address matched the precache, and anything else
+// went to the network — so with no connection (in a plane, in the field) the
+// app didn't open at all.
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 
 // OpenStreetMap tiles — cache-first with a bounded, expiring cache.
 registerRoute(
@@ -89,5 +99,6 @@ async function focusOrOpen(): Promise<void> {
   for (const c of clients) {
     if ('focus' in c) { await (c as WindowClient).focus(); return; }
   }
-  await self.clients.openWindow('/');
+  // The app's own address (/Birds/ on GitHub Pages), not the site root.
+  await self.clients.openWindow(self.registration.scope);
 }

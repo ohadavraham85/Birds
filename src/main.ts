@@ -387,8 +387,11 @@ async function init(): Promise<void> {
   setTimeout(checkForUpdate, 5000);
   showUpdatedNotice();
 
-  await initFirebaseSyncFromSettings();
-  void checkAndNotify(await listObservations());
+  // Cloud sync starts in the background: the app must open and work from what
+  // is saved on the device even with no connection, or if starting the sync
+  // fails for any reason — never wait on it before showing the first screen.
+  void initFirebaseSyncFromSettings().catch((err: unknown) => console.warn('Firebase sync did not start', err));
+  void listObservations().then((obs) => checkAndNotify(obs)).catch(() => { /* notifications are best-effort */ });
 
   // When a sync pulls remote changes (or any local write elsewhere fires
   // onDataChanged), refresh whatever screen is open — except the form: unlike
