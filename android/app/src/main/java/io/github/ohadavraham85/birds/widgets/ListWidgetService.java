@@ -53,7 +53,8 @@ public class ListWidgetService extends RemoteViewsService {
                     if (s == null) continue;
                     Row r = new Row();
                     r.title = s.optString("name");
-                    r.sub = s.optString("line");
+                    r.sub = s.optString("en"); // English name under the Hebrew one
+                    r.extra = s.optString("badge");
                     r.dim = !s.optBoolean("seen");
                     r.link = "birds://species?name=" + BaseWidget.enc(r.title);
                     rows.add(r);
@@ -90,7 +91,7 @@ public class ListWidgetService extends RemoteViewsService {
             v.setTextColor(R.id.row_sub, theme.soft);
             if (r.extra != null && !r.extra.isEmpty()) {
                 v.setTextViewText(R.id.row_extra, r.extra);
-                v.setTextColor(R.id.row_extra, r.highlight ? theme.accent : theme.soft);
+                v.setTextColor(R.id.row_extra, r.highlight || (kind.equals("species") && !r.dim) ? theme.accent : theme.soft);
                 v.setViewVisibility(R.id.row_extra, View.VISIBLE);
             } else {
                 v.setViewVisibility(R.id.row_extra, View.GONE);

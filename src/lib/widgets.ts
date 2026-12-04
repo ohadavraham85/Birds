@@ -31,7 +31,7 @@ export interface WidgetSnapshot {
   observations: { id: string; title: string; when: string; species: string; active: boolean }[];
   /** "רשימת המינים" — the species seen, most recently seen first, then the
    * rest of the list. */
-  speciesList: { name: string; line: string; seen: boolean }[];
+  speciesList: { name: string; en: string; badge: string; seen: boolean }[];
   speciesCount: string;
   /** "דשבורד" — six number tiles and a line under them. */
   dashboard: { title: string; tiles: { value: string; label: string }[]; footer: string };
@@ -77,12 +77,13 @@ function sightings(observations: Observation[]): Map<string, { count: number; la
 function speciesListFor(all: string[], seen: Map<string, { count: number; last: string }>): WidgetSnapshot['speciesList'] {
   const seenNames = [...seen.keys()].sort((a, b) => (seen.get(a)!.last < seen.get(b)!.last ? 1 : -1));
   const seenSet = new Set(seenNames);
+  const en = (name: string): string => getSpeciesDetail(name).en || '';
   return [
     ...seenNames.map((name) => {
       const s = seen.get(name)!;
-      return { name, seen: true, line: `${s.count === 1 ? 'תצפית אחת' : `${s.count} תצפיות`} · לאחרונה ${shortDate(s.last)}` };
+      return { name, en: en(name), seen: true, badge: `${s.count}× · ${shortDate(s.last)}` };
     }),
-    ...all.filter((n) => !seenSet.has(n)).map((name) => ({ name, seen: false, line: 'עוד לא נצפה' })),
+    ...all.filter((n) => !seenSet.has(n)).map((name) => ({ name, en: en(name), seen: false, badge: 'לא נצפה' })),
   ];
 }
 

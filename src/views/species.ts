@@ -2,6 +2,8 @@
  * חיפוש, קיבוץ לפי משפחה, מספר תצפיות לכל מין, תמונות מהתצפיות, תיאור אישי
  * לכל מין, וקישור לתצפיות. */
 
+import { Keyboard } from '@capacitor/keyboard';
+import { isNativeApp } from '../lib/native';
 import { listSpeciesRows, addSpecies, setSpeciesDescription, updateSpeciesDetails, listObservations, listAllMedia, saveMedia, findMediaByHash, getMedia, deleteMediaAndUnlink, removeBrokenObservationImage } from '../db/repository';
 import { getSpeciesDetail, getManualSpeciesTag, getCoverPhotoId, speciesStatusTag } from '../lib/species-details-cache';
 import { toast, showImageModal, fmtDateTime, showModal, confirmDialog } from '../lib/ui';
@@ -74,6 +76,18 @@ const collapseInitialized = new Set<SortMode>();
  * scroll straight to that species' card, so the trip feels like opening its
  * details directly rather than landing on the general list. */
 let scrollToOnActivate: string | null = null;
+/** From the species-list widget's search button (see setParams). */
+let focusSearchOnActivate = false;
+
+/** Puts the cursor in the search box — with the phone's keyboard in the
+ * Android app, where focusing from code alone doesn't open it. */
+function focusSearch(): void {
+  const el = container.querySelector<HTMLInputElement>('#sp-q');
+  if (!el) return;
+  window.scrollTo({ top: 0 });
+  el.focus();
+  if (isNativeApp()) void Keyboard.show().catch(() => undefined);
+}
 
 export function init(el: HTMLElement): void {
   container = el;
@@ -140,6 +154,8 @@ export function init(el: HTMLElement): void {
 /** Opens a specific species' card directly (e.g. from the home screen's
  * "Bird of the Day" widget) instead of the default collapsed list. */
 export function setParams(params: ViewParams): void {
+  focusSearchOnActivate = !!params.focusSearch;
+  if (focusSearchOnActivate) query = '';
   presetFilter = params.speciesFilter
     ? { label: params.speciesFilter.label, names: new Set(params.speciesFilter.names) }
     : null;
@@ -157,6 +173,7 @@ export function setParams(params: ViewParams): void {
 }
 
 export async function activate(): Promise<void> {
+  if (focusSearchOnActivate) { focusSearchOnActivate = false; setTimeout(focusSearch, 350); }
   const rows = await listSpeciesRows();
   names = rows.map((r) => r.name);
   descriptions = {};

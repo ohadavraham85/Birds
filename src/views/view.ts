@@ -9,6 +9,8 @@ export interface ViewParams {
   /** Drill-down from the home screen's "המינים שלי" card: the species tab
    * shows only these species, under a removable "מוצגים: <label>" chip. */
   speciesFilter?: { label: string; names: string[] };
+  /** From the species-list widget's search button: open with the search box focused. */
+  focusSearch?: boolean;
   lat?: number;
   lng?: number;
   locationName?: string;

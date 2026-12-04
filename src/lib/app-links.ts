@@ -29,7 +29,7 @@ export function openAppLink(raw: string): void {
     case 'new': navigate('form'); break;
     case 'assistant': navigate('home'); openVoiceAssistant(); break;
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
-    case 'species': navigate('species', name ? { species: name } : undefined); break;
+    case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
     default: navigate('home');
   }

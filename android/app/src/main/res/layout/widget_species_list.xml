@@ -44,6 +44,31 @@
                 android:maxLines="1"
                 android:textSize="12sp" />
 
+            <FrameLayout
+                android:id="@+id/w_search"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp">
+
+                <ImageView
+                    android:id="@+id/w_search_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_btn" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:drawableStart="@drawable/ic_widget_search"
+                    android:drawablePadding="6dp"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="14dp"
+                    android:text="חיפוש"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
         </LinearLayout>
 
         <FrameLayout
