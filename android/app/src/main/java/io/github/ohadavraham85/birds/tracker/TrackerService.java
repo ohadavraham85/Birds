@@ -45,6 +45,8 @@ import java.util.Locale;
 public class TrackerService extends Service implements LocationListener, SensorEventListener {
     static final String ACTION_START = "start";
     static final String ACTION_STOP = "stop";
+    /** "עצירת המסלול" in the notification: the observation itself stays open. */
+    static final String ACTION_STOP_ROUTE = "stop-route";
     static final String ACTION_UPDATE = "update";
     static final String PREFS = "birds_tracker";
     static final String FILE = "track_points.csv";
@@ -123,9 +125,17 @@ public class TrackerService extends Service implements LocationListener, SensorE
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
         SharedPreferences p = prefs(this);
-        if (ACTION_STOP.equals(action)) {
+        if (ACTION_STOP.equals(action) || ACTION_STOP_ROUTE.equals(action)) {
             p.edit().putBoolean("running", false).putLong("endedAt", System.currentTimeMillis()).apply();
             shutdown();
+            String obsId = p.getString("obsId", "");
+            if (ACTION_STOP_ROUTE.equals(action) && !obsId.startsWith("__")) {
+                // keep showing the (still open) observation, now without a route
+                String detail = p.getString("detail", "");
+                LiveNotification.showActive(this, obsId, p.getString("title", "תצפית פעילה"),
+                    detail + (detail.isEmpty() ? "" : "\n") + "המסלול נעצר (" + fmtDistance(p.getFloat("distance", 0f)) + ") ויישמר בתצפית",
+                    "תצפית", p.getLong("startedAt", System.currentTimeMillis()));
+            }
             return START_NOT_STICKY;
         }
         if (ACTION_START.equals(action)) {
@@ -281,7 +291,14 @@ public class TrackerService extends Service implements LocationListener, SensorE
     }
 
     private Notification buildNotification() {
-        SharedPreferences p = prefs(this);
+        prefs(this).edit().putBoolean("moving", moving).apply();
+        return notificationFor(this);
+    }
+
+    /** Also rebuilt by ReshowReceiver when the user swipes it away. */
+    static Notification notificationFor(Context ctx) {
+        SharedPreferences p = prefs(ctx);
+        boolean moving = p.getBoolean("moving", true);
         String obsId = p.getString("obsId", "");
         String title = p.getString("title", null);
         String detail = p.getString("detail", null);
@@ -291,17 +308,19 @@ public class TrackerService extends Service implements LocationListener, SensorE
         // the form's own recording (and the Settings test) aren't an observation yet
         boolean special = obsId.startsWith("__");
 
-        Intent stop = new Intent(this, TrackerService.class).setAction(ACTION_STOP);
-        PendingIntent stopPi = PendingIntent.getService(this, 3, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent stop = new Intent(ctx, TrackerService.class).setAction(ACTION_STOP_ROUTE);
+        PendingIntent stopPi = PendingIntent.getService(ctx, 3, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        NotificationCompat.Builder b = LiveNotification.builder(this,
+        NotificationCompat.Builder b = LiveNotification.builder(ctx,
                 title != null && !title.isEmpty() ? title : "תצפית פעילה", route, text, fmtDistance(distance),
                 p.getLong("startedAt", System.currentTimeMillis()))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentIntent(special ? LiveNotification.openApp(this) : LiveNotification.link(this, 1, "birds://observation?id=" + Uri.encode(obsId)))
-            .addAction(0, "הוספה בקול", LiveNotification.link(this, 2, "birds://assistant"));
+            // swiped away while still recording → put right back
+            .setDeleteIntent(LiveNotification.reshow(ctx, "tracking"))
+            .setContentIntent(special ? LiveNotification.openApp(ctx) : LiveNotification.link(ctx, 1, "birds://observation?id=" + Uri.encode(obsId)))
+            .addAction(0, "הוספה בקול", LiveNotification.link(ctx, 2, "birds://assistant"));
         if (!special) b.addAction(0, "עצירת המסלול", stopPi);
-        if (!special) b.addAction(0, "סגירת התצפית", LiveNotification.link(this, 4, "birds://close?id=" + Uri.encode(obsId)));
+        if (!special) b.addAction(0, "סגירת התצפית", LiveNotification.link(ctx, 4, "birds://close?id=" + Uri.encode(obsId)));
         return b.build();
     }
 

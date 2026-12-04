@@ -102,20 +102,15 @@ public class BirdsTrackerPlugin extends Plugin {
      * (src/lib/active-tracking.ts). */
     @PluginMethod
     public void showActive(PluginCall call) {
-        Context c = getContext();
-        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) {
-            nm.notify(LiveNotification.ACTIVE_ID, LiveNotification.active(c,
-                call.getString("obsId", ""), call.getString("title", "תצפית פעילה"), call.getString("text", ""),
-                call.getString("chip", "תצפית"), call.getLong("since", System.currentTimeMillis())));
-        }
+        LiveNotification.showActive(getContext(),
+            call.getString("obsId", ""), call.getString("title", "תצפית פעילה"), call.getString("text", ""),
+            call.getString("chip", "תצפית"), call.getLong("since", System.currentTimeMillis()));
         call.resolve();
     }
 
     @PluginMethod
     public void hideActive(PluginCall call) {
-        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.cancel(LiveNotification.ACTIVE_ID);
+        LiveNotification.hideActive(getContext());
         call.resolve();
     }
 

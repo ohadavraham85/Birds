@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
@@ -82,10 +83,36 @@ final class LiveNotification {
             .setShortCriticalText(chip);
     }
 
+    /** Fired when the user swipes the notification away (ReshowReceiver). */
+    static PendingIntent reshow(Context c, String what) {
+        Intent i = new Intent(c, ReshowReceiver.class).putExtra("what", what);
+        return PendingIntent.getBroadcast(c, what.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static SharedPreferences activePrefs(Context c) {
+        return c.getSharedPreferences("birds_live", Context.MODE_PRIVATE);
+    }
+
+    /** Shows the open observation's notification and remembers it, so it can
+     * come back if swiped away while the observation is still open. */
+    static void showActive(Context c, String obsId, String title, String text, String chip, long since) {
+        activePrefs(c).edit().putString("obsId", obsId).putString("title", title).putString("text", text)
+            .putString("chip", chip).putLong("since", since).apply();
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(ACTIVE_ID, active(c, obsId, title, text, chip, since));
+    }
+
+    static void hideActive(Context c) {
+        activePrefs(c).edit().clear().apply();
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(ACTIVE_ID);
+    }
+
     /** The open observation, no route recorded. */
     static Notification active(Context c, String obsId, String title, String text, String chip, long since) {
         String id = Uri.encode(obsId);
         return builder(c, title, text, text, chip, since)
+            .setDeleteIntent(reshow(c, "active"))
             .setContentIntent(link(c, 11, "birds://observation?id=" + id))
             .addAction(0, "הוספה בקול", link(c, 12, "birds://assistant"))
             .addAction(0, "הקלטת מסלול", link(c, 13, "birds://track?id=" + id))

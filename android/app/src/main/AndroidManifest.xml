@@ -102,6 +102,11 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- puts the open observation's notification back if swiped away -->
+        <receiver
+            android:name=".tracker.ReshowReceiver"
+            android:exported="false" />
+
         <!-- rows of the scrolling widgets -->
         <service
             android:name=".widgets.ListWidgetService"
