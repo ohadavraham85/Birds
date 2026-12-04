@@ -10,3 +10,7 @@ worker/.wrangler/
 functions/lib/
 firebase-debug.log
 .firebase/
+
+# Android signing keys — never commit
+*.jks
+*.keystore

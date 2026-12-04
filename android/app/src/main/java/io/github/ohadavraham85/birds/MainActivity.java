@@ -1,0 +1,14 @@
+package io.github.ohadavraham85.birds;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+import io.github.ohadavraham85.birds.widgets.BirdsWidgetsPlugin;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        // The app's own plugin must be registered before the bridge starts.
+        registerPlugin(BirdsWidgetsPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}

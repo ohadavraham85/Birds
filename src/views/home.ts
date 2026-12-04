@@ -7,8 +7,7 @@
  * באותו מצב סינון/גרפים וגלילה שהיו כשיצאת ממנו (למשל אחרי לחיצה על גרף). */
 
 import { listObservations, listSpeciesRows, listAllMedia, listLocationRows, getSetting, setSetting } from '../db/repository';
-import { getSpeciesDetail, speciesStatusTag } from '../lib/species-details-cache';
-import { isInIsrael } from '../lib/israel';
+import { getSpeciesDetail } from '../lib/species-details-cache';
 import { speciesNames, speciesLabel, entriesOf, entryImages } from '../lib/observation';
 import { getImageObjectUrl } from '../lib/media';
 import { escapeHtml } from '../lib/markdown';
@@ -20,6 +19,7 @@ import { qs, input } from '../lib/dom';
 import { navigate } from '../main';
 import { loadDashLayout, resetDashLayout, dashGridHtml, wireDashGrid, type DashWidget } from '../lib/dashboard-layout';
 import type { Observation, ObservationImage, SpeciesTag } from '../types';
+import { computeSpeciesSets, pickBirdOfDay as pickBirdOfDayFor, whereObserved as whereObservedWith, type SpeciesSetKey } from '../lib/species-stats';
 
 type BreakdownKind = 'species' | 'location' | 'tag';
 type ChartMode = 'bar' | 'pie';
@@ -82,14 +82,8 @@ export async function activate(): Promise<void> {
 
 /* ---------- Bird of the Day ---------- */
 
-/** Deterministic by calendar date (not persisted) — same pick all day, a new
- * one at midnight, no server/storage needed. */
 function pickBirdOfDay(): string | null {
-  if (!speciesMasterList.length) return null;
-  const now = new Date();
-  const startOfYear = new Date(now.getFullYear(), 0, 0);
-  const dayOfYear = Math.floor((now.getTime() - startOfYear.getTime()) / 86400000);
-  return speciesMasterList[dayOfYear % speciesMasterList.length]!;
+  return pickBirdOfDayFor(speciesMasterList);
 }
 
 function firstPhotoForSpecies(name: string): { img: ObservationImage; obsId: string } | null {
@@ -278,44 +272,12 @@ function rangeBarHtml(): string {
 
 /* ---------- "המינים שלי" ---------- */
 
-type SpeciesSetKey = 'all' | 'seen' | 'target' | 'lifers' | 'foreign';
-
-/** Every species count on the card, as the actual names so a tap can show
- * exactly those species. Target species and lifers follow the same status
- * badge as the species tab (lifer = exactly one observation, unless marked
- * otherwise by hand); "לא מהארץ" = species seen abroad and never in Israel. */
-function speciesSets(): Record<SpeciesSetKey, string[]> {
-  const counts = new Map<string, number>();
-  const abroad = new Set<string>();
-  const inIsrael = new Set<string>();
-  for (const o of allObservations) {
-    const where = whereObserved(o);
-    for (const name of speciesNames(o)) {
-      if (!name) continue;
-      counts.set(name, (counts.get(name) || 0) + 1);
-      if (where === 'abroad') abroad.add(name);
-      else if (where === 'israel') inIsrael.add(name);
-    }
-  }
-  const known = [...new Set([...speciesMasterList, ...counts.keys()])];
-  const withStatus = (tag: SpeciesTag): string[] =>
-    known.filter((name) => speciesStatusTag(counts.get(name) || 0, manualTags.get(name)) === tag);
-  return {
-    all: speciesMasterList,
-    seen: [...counts.keys()],
-    target: withStatus('target'),
-    lifers: withStatus('lifer'),
-    foreign: [...abroad].filter((name) => !inIsrael.has(name)),
-  };
+function whereObserved(o: Observation): 'israel' | 'abroad' | 'unknown' {
+  return whereObservedWith(o, locationPoints);
 }
 
-/** By the observation's own point, else its saved place's point. With
- * neither it can't be placed, and counts neither way. */
-function whereObserved(o: Observation): 'israel' | 'abroad' | 'unknown' {
-  const own = o.lat != null && o.lng != null && (o.lat !== 0 || o.lng !== 0) ? { lat: o.lat, lng: o.lng } : undefined;
-  const point = own ?? locationPoints.get(o.locationName);
-  if (!point) return 'unknown';
-  return isInIsrael(point.lat, point.lng) ? 'israel' : 'abroad';
+function speciesSets(): Record<SpeciesSetKey, string[]> {
+  return computeSpeciesSets({ observations: allObservations, speciesList: speciesMasterList, manualTags, locationPoints });
 }
 
 function mySpeciesHtml(): string {

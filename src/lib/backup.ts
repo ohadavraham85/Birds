@@ -11,6 +11,7 @@ import { getSpeciesDetail } from './species-details-cache';
 import { entriesOf, entryImages } from './observation';
 import { showModal, toast } from './ui';
 import { icon } from './icons';
+import { shareOrDownload } from './native';
 
 const LAST_BACKUP_KEY = 'birds-last-drive-backup';
 const SNOOZE_KEY = 'birds-backup-snooze-until';
@@ -123,13 +124,7 @@ function isBackupDue(): boolean {
 }
 
 function downloadFile(file: File): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  void shareOrDownload(file, file.name);
 }
 
 /** Two steps on purpose: the share sheet must open straight from a tap, and

@@ -7,6 +7,7 @@ import { toCsv } from './csv';
 import { toast } from './ui';
 import { entriesOf } from './observation';
 import type { Observation } from '../types';
+import { shareOrDownload } from './native';
 
 export function exportObservationsExcel(observations: Observation[]): void {
   if (!observations.length) { toast('אין תצפיות לייצוא', true); return; }
@@ -18,10 +19,6 @@ export function exportObservationsExcel(observations: Observation[]): void {
     }),
   ];
   const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `תצפיות-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  void shareOrDownload(blob, `תצפיות-${new Date().toISOString().slice(0, 10)}.csv`);
   toast(`יוצאו ${observations.length} תצפיות ל-Excel/CSV ✓`);
 }

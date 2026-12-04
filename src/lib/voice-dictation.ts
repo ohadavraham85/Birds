@@ -7,7 +7,14 @@
  * Chrome's implementation streams the audio to a cloud speech service, so
  * dictation needs a live network connection even though the rest of the app
  * works fully offline. Both limitations are surfaced to the user rather than
- * silently failing. */
+ * silently failing.
+ *
+ * In the Android app (Capacitor) the WebView has no Web Speech API, so the
+ * phone's own speech recognizer is used instead, through the
+ * @capacitor-community/speech-recognition plugin — same handlers either way. */
+
+import { SpeechRecognition as NativeSpeech } from '@capacitor-community/speech-recognition';
+import { isNativeApp } from './native';
 
 interface SpeechRecognitionResultLike {
   0: { transcript: string };
@@ -35,10 +42,56 @@ function getCtor(): SpeechRecognitionCtor | null {
 }
 
 export function isVoiceDictationSupported(): boolean {
-  return getCtor() != null;
+  return isNativeApp() || getCtor() != null;
 }
 
 let active: SpeechRecognitionLike | null = null;
+/** The Android app's recognizer session, while one runs. */
+let nativeSession: { stopped: boolean } | null = null;
+
+const NATIVE_ERRORS: Record<string, string> = {
+  'No match': 'לא זוהה דיבור — נסו שוב',
+  'No speech input': 'לא זוהה דיבור — נסו שוב',
+  "Didn't understand, please try again.": 'לא זוהה דיבור — נסו שוב',
+  'Insufficient permissions': 'אין הרשאה למיקרופון — יש לאשר אותה בהגדרות הטלפון',
+  'Missing permission': 'אין הרשאה למיקרופון — יש לאשר אותה בהגדרות הטלפון',
+  'Network error': 'נדרש חיבור רשת פעיל להכתבה קולית',
+  'Network timeout': 'נדרש חיבור רשת פעיל להכתבה קולית',
+  'Speech recognition service is not available.': 'אין בטלפון שירות זיהוי דיבור (Google) — אפשר להתקין את אפליקציית Google',
+};
+
+/** Android's recognizer stops by itself after a pause and hands back the
+ * whole phrase at once (no interim text). For `continuous` it simply starts
+ * again until stopDictation(), like the browser's continuous mode. */
+async function startNative(handlers: DictationHandlers, continuous: boolean): Promise<void> {
+  const session = { stopped: false };
+  nativeSession = session;
+  const end = (): void => { if (nativeSession === session) nativeSession = null; handlers.onEnd(); };
+  try {
+    let perm = await NativeSpeech.checkPermissions();
+    if (perm.speechRecognition !== 'granted') perm = await NativeSpeech.requestPermissions();
+    if (perm.speechRecognition !== 'granted') throw new Error('Missing permission');
+    let heardSomething = false;
+    do {
+      handlers.onInterim('');
+      let text = '';
+      try {
+        const r = await NativeSpeech.start({ language: 'he-IL', maxResults: 1, partialResults: false, popup: false });
+        text = (r.matches?.[0] || '').trim();
+      } catch (err) {
+        const msg = (err as Error).message || '';
+        // Silence in the middle of a continuous dictation just ends it.
+        if (continuous && heardSomething && /No match|No speech input|understand/.test(msg)) break;
+        throw err;
+      }
+      if (text) { heardSomething = true; handlers.onFinal(text); }
+    } while (continuous && !session.stopped);
+  } catch (err) {
+    const msg = (err as Error).message || '';
+    if (!session.stopped) handlers.onError(NATIVE_ERRORS[msg] || `שגיאת הכתבה: ${msg}`);
+  }
+  end();
+}
 
 export interface DictationHandlers {
   /** Fired repeatedly while speaking, with the best-guess transcript so far. */
@@ -58,7 +111,8 @@ export interface DictationHandlers {
  * screen's whole-observation dictation, where the birder describes several
  * species/location/notes in one go rather than a single short phrase. */
 export function startDictation(handlers: DictationHandlers, options: { continuous?: boolean } = {}): void {
-  if (active) return;
+  if (active || nativeSession) return;
+  if (isNativeApp()) { void startNative(handlers, options.continuous ?? false); return; }
   const Ctor = getCtor();
   if (!Ctor) { handlers.onError('דפדפן זה אינו תומך בהכתבה קולית'); return; }
 
@@ -104,8 +158,14 @@ export function startDictation(handlers: DictationHandlers, options: { continuou
 
 export function stopDictation(): void {
   active?.stop();
+  if (nativeSession) {
+    nativeSession.stopped = true;
+    // The plugin's stop() never resolves — don't wait on it. The phrase heard
+    // so far still arrives through the pending start().
+    void NativeSpeech.stop().catch(() => undefined);
+  }
 }
 
 export function isDictating(): boolean {
-  return active != null;
+  return active != null || nativeSession != null;
 }

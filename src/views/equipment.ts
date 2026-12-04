@@ -12,6 +12,7 @@ import { qs } from '../lib/dom';
 import { icon } from '../lib/icons';
 import type { EquipmentItem, EquipmentCategory, EquipmentStatus } from '../types';
 import { EQUIPMENT_CATEGORIES, EQUIPMENT_STATUSES, EQUIPMENT_STATUS_LABELS } from '../types';
+import { shareOrDownload } from '../lib/native';
 
 type SortKey = 'name' | 'category' | 'manufacturer' | 'model' | 'serial' | 'price' | 'purchaseDate' | 'purchasePlace' | 'quantity' | 'status';
 
@@ -407,10 +408,6 @@ function exportCsv(): void {
       i.purchasePlace, i.quantity ?? '', EQUIPMENT_STATUS_LABELS[i.status], i.invoiceLink, i.photoLink, i.notes,
     ]),
   ]);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `מלאי-ציוד-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  void shareOrDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `מלאי-ציוד-${new Date().toISOString().slice(0, 10)}.csv`);
   toast(`יוצאו ${rows.length} פריטים ל-Excel/CSV ✓`);
 }

@@ -1,0 +1,69 @@
+package io.github.ohadavraham85.birds.widgets;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.util.Base64;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import org.json.JSONObject;
+
+/** Where the widgets' data lives between app runs: the snapshot JSON in
+ * SharedPreferences and the bird picture as a file. */
+final class WidgetStore {
+    private static final String PREFS = "birds_widgets";
+    private static final String KEY = "snapshot";
+    private static final String IMAGE = "widget_bird.jpg";
+
+    private WidgetStore() {}
+
+    static void save(Context c, String snapshot, String birdImageB64) throws IOException {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, snapshot).apply();
+        if (birdImageB64 == null) return;
+        File file = new File(c.getFilesDir(), IMAGE);
+        if (birdImageB64.isEmpty()) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+            return;
+        }
+        byte[] bytes = Base64.decode(birdImageB64, Base64.DEFAULT);
+        File tmp = new File(c.getFilesDir(), IMAGE + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(bytes);
+        }
+        if (!tmp.renameTo(file)) throw new IOException("rename failed");
+    }
+
+    /** null until the app has run once. */
+    static JSONObject snapshot(Context c) {
+        String raw = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null);
+        if (raw == null) return null;
+        try {
+            return new JSONObject(raw);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The bird picture with rounded corners, or null. */
+    static Bitmap birdImage(Context c) {
+        File file = new File(c.getFilesDir(), IMAGE);
+        if (!file.exists()) return null;
+        Bitmap src = BitmapFactory.decodeFile(file.getAbsolutePath());
+        if (src == null) return null;
+        int size = Math.min(256, Math.min(src.getWidth(), src.getHeight()));
+        Bitmap scaled = Bitmap.createScaledBitmap(src, size, size, true);
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        float r = size * 0.16f;
+        new Canvas(out).drawRoundRect(new RectF(0, 0, size, size), r, r, paint);
+        return out;
+    }
+}

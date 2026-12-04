@@ -103,6 +103,73 @@ jobs:
             --title "יומן צפרות v$VER" \
             --notes "$NOTES"
 
+  # The Android app (APK). Signed with the key kept in the repository secrets
+  # ANDROID_KEYSTORE_B64 (the .jks file, base64) and ANDROID_KEYSTORE_PASSWORD
+  # — the same key every time, so each new APK installs over the previous
+  # one. Without them the APK is skipped; the website deploys either way.
+  # The app checks the website's version.json and downloads
+  # releases/latest/download/birds.apk when there's a newer one.
+  android-apk:
+    needs: build-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check signing key
+        id: key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::notice::No ANDROID_KEYSTORE_B64 secret — skipping the APK."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.key.outputs.skip != '1'
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        if: steps.key.outputs.skip != '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java
+        if: steps.key.outputs.skip != '1'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Build web app for Android
+        if: steps.key.outputs.skip != '1'
+        env:
+          APP_VERSION: ${{ needs.build-release.outputs.version }}
+        run: |
+          npm ci
+          npx vite build
+          npx cap sync android
+
+      - name: Build signed APK
+        if: steps.key.outputs.skip != '1'
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          BIRDS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export BIRDS_KEYSTORE="$RUNNER_TEMP/birds.jks"
+          echo "$KS" | base64 -d > "$BIRDS_KEYSTORE"
+          cd android
+          ./gradlew assembleRelease --no-daemon -PappVersion=${{ needs.build-release.outputs.version }}
+          rm -f "$BIRDS_KEYSTORE"
+          cp app/build/outputs/apk/release/app-release.apk ../birds.apk
+
+      - name: Attach APK to the release
+        if: steps.key.outputs.skip != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v${{ needs.build-release.outputs.version }}" birds.apk --clobber
+
   deploy-pages:
     needs: build-release
     runs-on: ubuntu-latest

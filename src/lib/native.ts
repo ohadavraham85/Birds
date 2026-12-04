@@ -1,0 +1,44 @@
+/* lib/native.ts — the few places where the Android app (APK, see
+ * capacitor.config.ts) has to do things differently from the website.
+ * Everything else is the same code on both. */
+
+import { Capacitor } from '@capacitor/core';
+
+/** True inside the Android app, false in a browser (computer or phone). */
+export function isNativeApp(): boolean {
+  return Capacitor.isNativePlatform();
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+/** Hands a file to the user: a normal download in a browser; in the app
+ * (where a download link does nothing) the file is written to the app's cache
+ * and the phone's share sheet opens, to save it to Files / Drive or send it. */
+export async function shareOrDownload(blob: Blob, fileName: string): Promise<void> {
+  if (!isNativeApp()) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    return;
+  }
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+  const safeName = fileName.replace(/[\\/:*?"<>|]/g, '_');
+  const { uri } = await Filesystem.writeFile({ path: safeName, data: await blobToBase64(blob), directory: Directory.Cache });
+  try {
+    await Share.share({ title: fileName, files: [uri] });
+  } catch (err) {
+    // Closing the share sheet without choosing counts as an error — not one.
+    if (!/cancel/i.test(String((err as Error)?.message ?? err))) throw err;
+  }
+}

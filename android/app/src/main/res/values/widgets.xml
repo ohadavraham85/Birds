@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_radius">20dp</dimen>
+    <dimen name="widget_pad">14dp</dimen>
+    <string name="widget_active_label">תצפית פעילה</string>
+    <string name="widget_active_desc">התצפית שפתוחה עכשיו, עם כפתורים לתצפית חדשה ולעוזר הקולי</string>
+    <string name="widget_species_label">המינים שלי</string>
+    <string name="widget_species_desc">כמה מינים ראיתם, לייפרים, מיני מטרה ומינים שנצפו רק בחו״ל</string>
+    <string name="widget_bird_label">ציפור היום</string>
+    <string name="widget_bird_desc">מין אחר בכל יום, עם התמונה שלכם שלו</string>
+    <string name="widget_last_label">התצפית האחרונה</string>
+    <string name="widget_last_desc">המקום, הזמן והמינים של התצפית האחרונה</string>
+</resources>

@@ -34,6 +34,9 @@ import * as speciesView from './views/species';
 import * as galleryView from './views/gallery';
 import * as settingsView from './views/settings';
 import * as seriesView from './views/series';
+import { isNativeApp } from './lib/native';
+import { setupAppLinks } from './lib/app-links';
+import { startWidgetSync } from './lib/widgets';
 
 // Calendar is no longer a standalone routable view — it's folded into the
 // journal (views/cards.ts) as a display mode, which imports it directly, so
@@ -218,9 +221,14 @@ async function setupVersionBadge(): Promise<void> {
   } catch { /* dev — no version.json */ }
 }
 
+/** In the Android app the bundled version.json never changes — the newest
+ * one is on the website, and the newest APK sits on the latest GitHub release. */
+const WEBSITE_VERSION_URL = 'https://ohadavraham85.github.io/Birds/version.json';
+const LATEST_APK_URL = 'https://github.com/ohadavraham85/Birds/releases/latest/download/birds.apk';
+
 async function fetchDeployedVersion(): Promise<string> {
   try {
-    const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(`${isNativeApp() ? WEBSITE_VERSION_URL : 'version.json'}?t=${Date.now()}`, { cache: 'no-store' });
     return String((await res.json()).version || '');
   } catch {
     return '';
@@ -238,6 +246,11 @@ async function showUpdateAvailable(knownNext?: string): Promise<void> {
   const text = current && next && current !== next
     ? `עדכון זמין: מגרסה ${current} לגרסה ${next}`
     : next ? `עדכון זמין לגרסה ${next}` : 'גרסה חדשה זמינה';
+  if (isNativeApp()) {
+    // The app updates by installing the new APK over this one (data stays).
+    const btn = document.getElementById('update-banner-btn');
+    if (btn) btn.textContent = 'הורדה';
+  }
   const banner = document.getElementById('update-banner');
   const label = document.getElementById('update-banner-text');
   if (label) label.textContent = text;
@@ -349,8 +362,10 @@ async function init(): Promise<void> {
   // deploy no longer reloads the page out from under the user the moment
   // it's detected; it just shows the bottom banner, and the actual reload
   // only happens once they tap "עדכון" themselves.
+  // The Android app carries its files inside the APK — no service worker
+  // there; it updates by downloading the newer APK (see the button below).
   let swRegistration: ServiceWorkerRegistration | undefined;
-  const updateSW = registerSW({
+  const updateSW = isNativeApp() ? async (): Promise<void> => {} : registerSW({
     immediate: true,
     onNeedRefresh() { void showUpdateAvailable(); },
     onRegisteredSW(_url, reg) { swRegistration = reg; },
@@ -366,6 +381,8 @@ async function init(): Promise<void> {
   };
   const updateBtn = document.getElementById('update-banner-btn') as HTMLButtonElement | null;
   updateBtn?.addEventListener('click', () => {
+    // An outside address opens in the phone's browser, which downloads it.
+    if (isNativeApp()) { window.location.href = LATEST_APK_URL; return; }
     updateBtn.disabled = true;
     updateBtn.textContent = 'מעדכן...';
     applyUpdate();
@@ -420,6 +437,8 @@ async function init(): Promise<void> {
   } else {
     await showView(HOME_VIEW, undefined, 'replace');
   }
+  void setupAppLinks().catch((err: unknown) => console.warn('app links', err));
+  void startWidgetSync();
 }
 
 void init().catch((err: unknown) => {
