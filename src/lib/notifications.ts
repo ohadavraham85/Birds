@@ -182,6 +182,7 @@ export async function checkAndNotify(observations: Observation[]): Promise<void>
 
 const REMINDER_IDS = { onThisDay: 2000, migration: 2100, inactivity: 2200, end: 2300 };
 const ON_THIS_DAY_AHEAD_DAYS = 60;
+const REMINDER_CHANNEL = 'reminders-popup';
 
 function at(day: Date, hour: number, minute: number): Date {
   const d = new Date(day);
@@ -190,14 +191,18 @@ function at(day: Date, hour: number, minute: number): Date {
 }
 
 function reminder(id: number, title: string, body: string, when: Date, url: string): LocalNotificationSchema {
-  return { id, title, body, schedule: { at: when, allowWhileIdle: true }, channelId: 'reminders', smallIcon: 'ic_stat_birds', extra: { url } };
+  return { id, title, body, schedule: { at: when, allowWhileIdle: true }, channelId: REMINDER_CHANNEL, smallIcon: 'ic_stat_birds', extra: { url } };
 }
 
 /** Reads the permission and creates the notification channels. Call once at startup. */
 export async function initNativeNotifications(): Promise<void> {
   if (!isNativeApp()) return;
   await LocalNotifications.createChannel({ id: 'active-obs', name: 'תצפית פעילה', description: 'ההתראה הקבועה בזמן שתצפית פתוחה', importance: 2, visibility: 1 });
-  await LocalNotifications.createChannel({ id: 'reminders', name: 'תזכורות', description: 'היום הזה בשנים קודמות, עונות נדידה והפסקה ארוכה', importance: 3, visibility: 1 });
+  // High importance: the reminder pops up as a banner at the top of the
+  // screen, not only into the notification shade. (A channel's importance
+  // can't be raised once created, hence a new id for the earlier 'reminders'.)
+  await LocalNotifications.deleteChannel({ id: 'reminders' }).catch(() => undefined);
+  await LocalNotifications.createChannel({ id: REMINDER_CHANNEL, name: 'תזכורות', description: 'היום הזה בשנים קודמות, עונות נדידה והפסקה ארוכה', importance: 4, visibility: 1, vibration: true });
   let display = (await LocalNotifications.checkPermissions()).display;
   if (display === 'prompt' || display === 'prompt-with-rationale') display = (await LocalNotifications.requestPermissions()).display;
   nativePermission = fromNative(display);
