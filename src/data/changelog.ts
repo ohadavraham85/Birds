@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 64, date: '2026-12-04',
+    title: 'הודעת העדכון לא נתקעת',
+    items: [
+      'באפליקציית האנדרואיד, הודעת "עדכון זמין" מופיעה רק כשיש גרסה חדשה יותר מזו שמותקנת, ונעלמת כשאין.',
+    ],
+  },
+  {
     id: 63, date: '2026-12-04',
     title: 'תזכורות שקופצות בראש המסך',
     items: [

@@ -236,6 +236,19 @@ async function fetchDeployedVersion(): Promise<string> {
   }
 }
 
+/** true when version a (e.g. "2.0.266") is later than b. The website can
+ * briefly serve an older version.json (a slower deploy finishing after a
+ * newer one, or a cached copy) — that must never offer a "downgrade". */
+function isNewerVersion(a: string, b: string): boolean {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
 const LAST_SEEN_VERSION_KEY = 'lastSeenAppVersion';
 const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -248,6 +261,7 @@ async function showUpdateAvailable(knownNext?: string): Promise<void> {
     ? `עדכון זמין: מגרסה ${current} לגרסה ${next}`
     : next ? `עדכון זמין לגרסה ${next}` : 'גרסה חדשה זמינה';
   if (isNativeApp()) {
+    if (!next || (current && !isNewerVersion(next, current))) return;
     // The website goes live a few minutes before that release's APK is
     // built — offer the update only once the APK is really there.
     if (!next || !(await AppUpdate.exists({ url: apkUrl(next) }).catch(() => ({ exists: false }))).exists) return;
@@ -260,6 +274,14 @@ async function showUpdateAvailable(knownNext?: string): Promise<void> {
   const label = document.getElementById('update-banner-text');
   if (label) label.textContent = text;
   if (banner) banner.hidden = false;
+}
+
+/** The Android app: the banner was up for a version that turned out not to
+ * be newer (or was already installed) — take it down. */
+function hideStaleUpdateBanner(): void {
+  if (!isNativeApp()) return;
+  const banner = document.getElementById('update-banner');
+  if (banner) banner.hidden = true;
 }
 
 /** After an update lands: "האפליקציה עודכנה מגרסה X לגרסה Y", once. */
@@ -412,7 +434,8 @@ async function init(): Promise<void> {
     void swRegistration?.update().catch(() => { /* offline */ });
     void (async () => {
       const next = await fetchDeployedVersion();
-      if (__APP_VERSION__ && next && next !== __APP_VERSION__) void showUpdateAvailable(next);
+      if (__APP_VERSION__ && next && isNewerVersion(next, __APP_VERSION__)) void showUpdateAvailable(next);
+      else if (next && !isNewerVersion(next, __APP_VERSION__)) hideStaleUpdateBanner();
     })();
   };
   setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);

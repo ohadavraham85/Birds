@@ -180,6 +180,11 @@ jobs:
   deploy-pages:
     needs: build-release
     runs-on: ubuntu-latest
+    # One deploy at a time, in order — otherwise a slower, older run can
+    # finish last and put an older version back on the website.
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     permissions:
       contents: read
       pages: write
