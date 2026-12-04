@@ -4,10 +4,12 @@
     <dimen name="widget_pad">14dp</dimen>
     <string name="widget_active_label">תצפית פעילה</string>
     <string name="widget_active_desc">התצפית שפתוחה עכשיו, עם כפתורים לתצפית חדשה ולעוזר הקולי</string>
-    <string name="widget_species_label">המינים שלי</string>
-    <string name="widget_species_desc">כמה מינים ראיתם, לייפרים, מיני מטרה ומינים שנצפו רק בחו״ל</string>
+    <string name="widget_species_label">דשבורד</string>
+    <string name="widget_species_desc">תצפיות ומינים השנה ובחודש הזה, סך המינים והלייפרים</string>
     <string name="widget_bird_label">ציפור היום</string>
     <string name="widget_bird_desc">מין אחר בכל יום, עם התמונה שלכם שלו</string>
-    <string name="widget_last_label">התצפית האחרונה</string>
-    <string name="widget_last_desc">המקום, הזמן והמינים של התצפית האחרונה</string>
+    <string name="widget_last_label">התצפיות שלי</string>
+    <string name="widget_last_desc">רשימת התצפיות עם כפתור לתצפית חדשה</string>
+    <string name="widget_species_list_label">רשימת המינים</string>
+    <string name="widget_species_list_desc">המינים שראיתם, מהאחרון שנצפה, ואחריהם שאר הרשימה</string>
 </resources>

@@ -302,6 +302,8 @@ ${locations.map((l) => l.name).join(' | ') || '(אין)'}
       const obs = await openObservation(name, locations);
       const added = it.entries?.length ? applyEntries(obs.entries, it.entries, known) : [];
       await saveObservation(obs);
+      // The Android app starts recording its route (lib/active-tracking.ts).
+      window.dispatchEvent(new CustomEvent('birds:observation-opened', { detail: obs.id }));
       steps.push({ id: obs.id, before: null });
       undoStack = steps;
       lines.push(`נפתחה תצפית${name ? ` ב${name}` : ''} בשעה ${timeOf(obs.startTime!)}${obs.lat == null ? ' (בלי נקודת מיקום)' : ''}.`);

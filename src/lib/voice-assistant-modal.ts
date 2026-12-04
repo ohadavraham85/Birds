@@ -12,6 +12,9 @@ import { hasGeminiKey, syncGeminiKey } from './gemini';
 import { runCommand, getActiveObservation, closeActiveObservation, undoLast, canUndo, fmtDuration, type AssistantResult } from './voice-assistant';
 import { entriesOf } from './observation';
 import { navigate } from '../main';
+import { isNativeApp } from './native';
+import { trackingInfo, startObservationTracking, stopObservationTracking } from './active-tracking';
+import { fmtDistance } from './gps-track';
 import type { Observation } from '../types';
 
 const EXAMPLES = ['תפתח תצפית בנחל תבור', 'תוסיף 2 חיוואים', 'ראיתי עוד כוס חורבות', 'סגור תצפית', 'מתי ראיתי נשר מקראי בתקופה האחרונה?'];
@@ -84,11 +87,26 @@ function showVoiceAssistant(): void {
         <div class="va-session-species">${list.length
           ? list.map((e) => `<span class="va-chip">${escapeHtml(e.species)}${e.quantity > 1 ? ` ×${e.quantity}` : ''}</span>`).join('')
           : '<span class="hint">עדיין אין מינים</span>'}</div>
+        ${isNativeApp() ? `<div class="va-track-row"><span class="hint" id="va-track-text">…</span><button type="button" class="btn btn-sm" id="va-track-btn" hidden></button></div>` : ''}
         <div class="va-session-actions">
           <button type="button" class="btn btn-sm" id="va-open-obs">${icon('journal')} פתיחת התצפית</button>
           <button type="button" class="btn btn-sm btn-primary" id="va-close-obs">${icon('check')} סגירת תצפית</button>
         </div>
       </div>`;
+    void renderTrack(active.id);
+  }
+
+  /** The Android app records the open observation's route in the background. */
+  let trackRunning = false;
+  async function renderTrack(obsId: string): Promise<void> {
+    const info = await trackingInfo(obsId).catch(() => null);
+    const text = sessionEl.querySelector<HTMLElement>('#va-track-text');
+    const btn = sessionEl.querySelector<HTMLButtonElement>('#va-track-btn');
+    if (!info || !text || !btn || active?.id !== obsId) return;
+    trackRunning = info.running;
+    text.textContent = info.running ? `המסלול מוקלט · ${fmtDistance(info.distance)}` : 'המסלול לא מוקלט';
+    btn.textContent = info.running ? 'עצירת המסלול' : 'הקלטת מסלול';
+    btn.hidden = false;
   }
 
   function addBubble(text: string, who: 'user' | 'bot' | 'error'): void {
@@ -152,6 +170,14 @@ function showVoiceAssistant(): void {
   sessionEl.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('#va-open-obs') && active) { stop(); navigate('detail', { viewId: active.id }); return; }
+    if (t.closest('#va-track-btn') && active) {
+      const obs = active;
+      void (trackRunning ? stopObservationTracking().then(() => true) : startObservationTracking(obs)).then((ok) => {
+        if (!ok) toast('אין הרשאת מיקום — אפשר לאשר אותה בהגדרות הטלפון', true, 5000);
+        renderSession();
+      });
+      return;
+    }
     if (t.closest('#va-close-obs') && !busy) {
       setBusy(true);
       void closeActiveObservation().then(applyResult).finally(() => setBusy(false));

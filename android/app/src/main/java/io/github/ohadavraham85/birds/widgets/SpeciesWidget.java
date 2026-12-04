@@ -3,34 +3,43 @@ package io.github.ohadavraham85.birds.widgets;
 import android.content.Context;
 import android.widget.RemoteViews;
 import io.github.ohadavraham85.birds.R;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** "המינים שלי" — how many species were seen, and the lifers / target /
- * seen-only-abroad counts, the same figures as the home screen's card. */
+/** "דשבורד" — this year's and this month's numbers at a glance. (The class
+ * keeps its old name so a widget already on the home screen turns into this one.) */
 public class SpeciesWidget extends BaseWidget {
+    private static final int[][] TILES = {
+        { R.id.w_t1_bg, R.id.w_t1_val, R.id.w_t1_lab },
+        { R.id.w_t2_bg, R.id.w_t2_val, R.id.w_t2_lab },
+        { R.id.w_t3_bg, R.id.w_t3_val, R.id.w_t3_lab },
+        { R.id.w_t4_bg, R.id.w_t4_val, R.id.w_t4_lab },
+        { R.id.w_t5_bg, R.id.w_t5_val, R.id.w_t5_lab },
+        { R.id.w_t6_bg, R.id.w_t6_val, R.id.w_t6_lab },
+    };
+
     @Override
     protected int layout() {
-        return R.layout.widget_species;
+        return R.layout.widget_dashboard;
     }
 
     @Override
     protected void fill(Context c, RemoteViews v, JSONObject snap, Theme t) {
-        colorText(v, t.soft, R.id.w_label, R.id.w_percent, R.id.w_lifers_label, R.id.w_target_label, R.id.w_foreign_label);
-        colorText(v, t.accent, R.id.w_seen);
-        colorText(v, t.text, R.id.w_seen_label, R.id.w_lifers, R.id.w_target, R.id.w_foreign);
+        colorText(v, t.text, R.id.w_label);
+        colorText(v, t.soft, R.id.w_footer);
         v.setOnClickPendingIntent(R.id.w_main, link(c, "home"));
-
-        JSONObject s = snap != null ? snap.optJSONObject("species") : null;
-        if (s == null) {
-            v.setTextViewText(R.id.w_seen, "–");
-            v.setTextViewText(R.id.w_percent, OPEN_APP);
-            return;
+        JSONObject d = snap != null ? snap.optJSONObject("dashboard") : null;
+        JSONArray tiles = d != null ? d.optJSONArray("tiles") : null;
+        v.setTextViewText(R.id.w_label, d != null ? d.optString("title") : "דשבורד");
+        v.setTextViewText(R.id.w_footer, d != null ? d.optString("footer") : OPEN_APP);
+        int tileBg = blend(t.card, t.accent, 0.09f);
+        for (int i = 0; i < TILES.length; i++) {
+            JSONObject tile = tiles != null ? tiles.optJSONObject(i) : null;
+            tint(v, TILES[i][0], tileBg);
+            v.setTextColor(TILES[i][1], t.accent);
+            v.setTextColor(TILES[i][2], t.soft);
+            v.setTextViewText(TILES[i][1], tile != null ? tile.optString("value") : "–");
+            v.setTextViewText(TILES[i][2], tile != null ? tile.optString("label") : "");
         }
-        v.setTextViewText(R.id.w_seen, String.valueOf(s.optInt("seen")));
-        int total = s.optInt("total");
-        v.setTextViewText(R.id.w_percent, total > 0 ? s.optInt("percent") + "% מתוך " + total + " ברשימה" : "");
-        v.setTextViewText(R.id.w_lifers, String.valueOf(s.optInt("lifers")));
-        v.setTextViewText(R.id.w_target, String.valueOf(s.optInt("target")));
-        v.setTextViewText(R.id.w_foreign, String.valueOf(s.optInt("foreign")));
     }
 }

@@ -10,6 +10,8 @@
  * true background tracking. */
 
 import type { TrackPoint, TrackSegment, ObservationTrack } from '../types';
+import { isNativeApp } from './native';
+import { FORM_TRACK_ID, startTracker, stopTracker, clearTracker, trackerStatus, trackerPoints } from './tracker';
 
 /** Below this speed (m/s, ~1.1 km/h) a leg counts as a stop rather than walking. */
 const STOP_SPEED_MS = 0.3;
@@ -80,7 +82,51 @@ export function fmtDistance(meters: number): string {
 }
 
 export function isTracking(): boolean {
-  return watchId != null;
+  return watchId != null || nativeMode || nativeTried;
+}
+
+/* In the Android app the route is recorded by the phone itself
+ * (lib/tracker.ts), so it goes on with the screen off; the points are copied
+ * here every few seconds while the app is open, and right when it reopens. */
+let nativeMode = false;
+let nativeFrom = 0;
+let nativePoll: ReturnType<typeof setInterval> | undefined;
+
+async function pullNativePoints(): Promise<void> {
+  if (!nativeMode) return;
+  const r = await trackerPoints(nativeFrom);
+  if (!nativeMode) return;
+  for (const p of r.points ?? []) {
+    const last = points[points.length - 1];
+    if (last && p.t - last.t < MIN_INTERVAL_MS) continue;
+    points.push(p);
+  }
+  nativeFrom = r.total ?? nativeFrom;
+}
+
+function permissionError(): GeolocationPositionError {
+  return { code: 1, message: 'location permission', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError;
+}
+
+/** false: the phone's recorder is busy with an open observation — the
+ * form then records the browser way, while it's on screen. */
+async function startNativeTracking(): Promise<boolean> {
+  const st = await trackerStatus();
+  if (st.running && st.obsId !== FORM_TRACK_ID) return false;
+  // an open observation's route that wasn't saved yet — leave it alone
+  if (!st.running && st.obsId && st.obsId !== FORM_TRACK_ID && st.count > 0) return false;
+  if (!st.running) await clearTracker();
+  if (!startedAt) { points = []; startedAt = Date.now(); }
+  nativeMode = true;
+  nativeFrom = 0;
+  if (!(await startTracker(FORM_TRACK_ID, 'תצפית חדשה', 'המסלול מוקלט עד שמירת התצפית'))) {
+    nativeMode = false;
+    for (const fn of errorListeners) fn(permissionError());
+    return true;
+  }
+  clearInterval(nativePoll);
+  nativePoll = setInterval(() => { void pullNativePoints().catch(() => undefined); }, 4000);
+  return true;
 }
 
 export function elapsedMs(): number {
@@ -134,6 +180,10 @@ function releaseWakeLock(): void {
 // re-arms it on return without resetting the points/timer already captured.
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
+    if (nativeMode) {
+      if (document.visibilityState === 'visible') void pullNativePoints().catch(() => undefined);
+      return;
+    }
     if (document.visibilityState === 'visible') {
       if (watchId != null) void acquireWakeLock();
       if (pausedForVisibility) { pausedForVisibility = false; startTracking(); }
@@ -149,7 +199,18 @@ if (typeof document !== 'undefined') {
  * tracking. Resumes onto an existing session (e.g. seeded from a draft)
  * instead of resetting, if one is already in progress. */
 export function startTracking(): void {
-  if (watchId != null || !navigator.geolocation) return;
+  if (watchId != null || nativeMode || !navigator.geolocation) return;
+  if (isNativeApp() && !nativeTried) {
+    nativeTried = true;
+    void startNativeTracking().then((handled) => { nativeTried = false; if (!handled) startWebTracking(); }).catch(() => { nativeTried = false; startWebTracking(); });
+    return;
+  }
+  startWebTracking();
+}
+let nativeTried = false;
+
+function startWebTracking(): void {
+  if (watchId != null) return;
   if (!startedAt) { points = []; startedAt = Date.now(); }
   void acquireWakeLock();
   watchId = navigator.geolocation.watchPosition(
@@ -167,6 +228,12 @@ export function startTracking(): void {
 /** Stops recording and returns the classified track (empty segments if fewer than 2 points were captured). */
 export function stopTracking(): { points: TrackPoint[]; segments: TrackSegment[]; startedAt: number; endedAt: number; distanceMeters: number } {
   if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (nativeMode) {
+    // the last few seconds may not have been copied yet — not worth waiting for
+    nativeMode = false;
+    clearInterval(nativePoll);
+    void stopTracker().then(() => clearTracker()).catch(() => undefined);
+  }
   pausedForVisibility = false;
   releaseWakeLock();
   const endedAt = Date.now();
@@ -180,7 +247,7 @@ export function stopTracking(): { points: TrackPoint[]; segments: TrackSegment[]
 /** Classifies each leg (pair of consecutive points) by its speed. Consecutive
  * legs of the same kind merge into one segment; each new segment starts with
  * the previous leg's endpoint so the drawn polylines stay visually connected. */
-function classify(pts: TrackPoint[]): TrackSegment[] {
+export function classify(pts: TrackPoint[]): TrackSegment[] {
   const segments: TrackSegment[] = [];
   let current: TrackSegment | null = null;
   for (let i = 1; i < pts.length; i++) {

@@ -1,0 +1,147 @@
+/* lib/active-tracking.ts — the Android app around an open (ongoing)
+ * observation: its route is recorded in the background (lib/tracker.ts) from
+ * the moment it's opened until it's closed, and a notification stays in the
+ * top bar the whole time — the recorder's own while a route is recorded,
+ * otherwise a plain one. When the observation is closed (from the app, the
+ * notification, or another device) the route is saved as its track.
+ * Nothing here runs in a browser. */
+
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { isNativeApp } from './native';
+import { getObservation, getTrack, saveTrack } from '../db/repository';
+import { getActiveObservation } from './voice-assistant';
+import { entriesOf } from './observation';
+import { classify, totalDistanceMeters } from './gps-track';
+import { renderTrackPreview } from './track-preview';
+import { FORM_TRACK_ID, startTracker, stopTracker, clearTracker, trackerStatus, updateTracker, type TrackerState } from './tracker';
+import type { Observation, TrackPoint } from '../types';
+
+/** The plain "תצפית פעילה" notification (when no route is recorded). */
+export const ACTIVE_NOTIFICATION_ID = 1001;
+const AUTO_TRACK_KEY = 'birds-auto-track';
+
+/** Record the route of every observation opened on this phone (default on). */
+export function autoTrackEnabled(): boolean {
+  try { return localStorage.getItem(AUTO_TRACK_KEY) !== 'off'; } catch { return true; }
+}
+
+function titleOf(o: Observation): string {
+  return `תצפית פעילה · ${o.locationName || 'ללא מיקום'}`;
+}
+
+function detailOf(o: Observation): string {
+  const list = entriesOf(o).filter((e) => e.species);
+  const start = new Date(o.startTime || o.dateTime).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  if (!list.length) return `מ-${start} · עדיין אין מינים`;
+  const names = list.slice(0, 5).map((e) => (e.quantity > 1 ? `${e.species} ×${e.quantity}` : e.species)).join(', ');
+  return `מ-${start} · ${list.length} מינים: ${names}${list.length > 5 ? '…' : ''}`;
+}
+
+/** Adds the recorded points to the observation's track (keeping a route
+ * recorded earlier, e.g. before a pause) and saves it. */
+async function saveRecordedPoints(obsId: string, recorded: TrackPoint[]): Promise<void> {
+  if (!(await getObservation(obsId))) return; // deleted meanwhile
+  const existing = await getTrack(obsId);
+  const old = existing && !existing.deleted ? existing.points : [];
+  const seen = new Set(old.map((p) => p.t));
+  const points = [...old, ...recorded.filter((p) => !seen.has(p.t))].sort((a, b) => a.t - b.t);
+  if (points.length < 2) return;
+  const segments = classify(points);
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  const reportPins = existing && !existing.deleted ? existing.reportPins : undefined;
+  await saveTrack({
+    id: obsId,
+    points,
+    segments,
+    startedAt: new Date(first.t).toISOString(),
+    endedAt: new Date(last.t).toISOString(),
+    durationMs: last.t - first.t,
+    distanceMeters: totalDistanceMeters(points),
+    reportPins,
+    previewImage: renderTrackPreview(segments, reportPins) ?? undefined,
+    updatedAt: '',
+  });
+}
+
+/** Stops recording (if it still runs) and saves what was recorded. */
+async function finish(state: TrackerState): Promise<void> {
+  // stop() also hands back every point recorded (and is harmless if stopped)
+  const final = await stopTracker();
+  const obsId = final.obsId || state.obsId;
+  if (obsId && obsId !== FORM_TRACK_ID) await saveRecordedPoints(obsId, final.points ?? []);
+  await clearTracker();
+}
+
+/** Starts recording the observation's route. false = no location permission. */
+export async function startObservationTracking(o: Observation): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  const st = await trackerStatus();
+  if (st.running && st.obsId === o.id) return true;
+  if (st.running && st.obsId === FORM_TRACK_ID) return false; // the form is recording
+  if (st.obsId && st.obsId !== o.id) await finish(st);
+  const ok = await startTracker(o.id, titleOf(o), detailOf(o));
+  if (ok) await LocalNotifications.cancel({ notifications: [{ id: ACTIVE_NOTIFICATION_ID }] }).catch(() => undefined);
+  return ok;
+}
+
+/** "עצירת המסלול" from the app — the observation itself stays open. */
+export async function stopObservationTracking(): Promise<void> {
+  const st = await trackerStatus();
+  if (st.obsId && st.obsId !== FORM_TRACK_ID) await finish(st);
+  await refreshActiveObservation();
+}
+
+/** For the voice-assistant window: is this observation's route recorded? */
+export async function trackingInfo(obsId: string): Promise<{ running: boolean; distance: number } | null> {
+  if (!isNativeApp()) return null;
+  const st = await trackerStatus();
+  return { running: st.running && st.obsId === obsId, distance: st.obsId === obsId ? st.distance : 0 };
+}
+
+let refreshing: Promise<void> | null = null;
+
+/** Brings the recorder and the notification in line with the data: saves a
+ * route whose observation was closed (or stopped from the notification),
+ * and shows / updates / removes the "תצפית פעילה" notification. */
+export function refreshActiveObservation(): Promise<void> {
+  if (!isNativeApp()) return Promise.resolve();
+  refreshing ??= (async () => {
+    const active = await getActiveObservation();
+    let st = await trackerStatus();
+    if (st.obsId && st.obsId !== FORM_TRACK_ID) {
+      const stillOpen = active && active.id === st.obsId;
+      if (!st.running || !stillOpen) {
+        await finish(st);
+        st = await trackerStatus();
+      }
+    }
+    const recording = !!active && st.running && st.obsId === active.id;
+    if (recording) await updateTracker(titleOf(active), detailOf(active));
+    if (active && !recording) {
+      await LocalNotifications.schedule({ notifications: [{
+        id: ACTIVE_NOTIFICATION_ID,
+        title: titleOf(active),
+        body: detailOf(active),
+        largeBody: `${detailOf(active)}\nלחיצה פותחת את התצפית.`,
+        ongoing: true,
+        autoCancel: false,
+        channelId: 'active-obs',
+        actionTypeId: 'active-obs',
+        smallIcon: 'ic_stat_birds',
+        extra: { url: `birds://observation?id=${encodeURIComponent(active.id)}` },
+      }] }).catch(() => undefined);
+    } else {
+      await LocalNotifications.cancel({ notifications: [{ id: ACTIVE_NOTIFICATION_ID }] }).catch(() => undefined);
+    }
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+/** An observation was just opened on this phone (lib/voice-assistant.ts). */
+export async function onObservationOpened(id: string): Promise<void> {
+  if (!isNativeApp()) return;
+  const o = await getObservation(id);
+  if (o && o.status === 'active' && autoTrackEnabled()) await startObservationTracking(o).catch(() => false);
+  await refreshActiveObservation();
+}

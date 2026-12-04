@@ -26,9 +26,15 @@ const BirdsWidgets = registerPlugin<BirdsWidgetsPlugin>('BirdsWidgets');
 /** What every widget shows; the native side only lays these texts out. */
 export interface WidgetSnapshot {
   active: { id: string; title: string; subtitle: string; species: string } | null;
-  species: { seen: number; total: number; percent: number; target: number; lifers: number; foreign: number };
   bird: { name: string; en: string; line: string } | null;
-  last: { id: string; title: string; when: string; species: string } | null;
+  /** "התצפיות שלי" — newest first; an ongoing one is marked. */
+  observations: { id: string; title: string; when: string; species: string; active: boolean }[];
+  /** "רשימת המינים" — the species seen, most recently seen first, then the
+   * rest of the list. */
+  speciesList: { name: string; line: string; seen: boolean }[];
+  speciesCount: string;
+  /** "דשבורד" — six number tiles and a line under them. */
+  dashboard: { title: string; tiles: { value: string; label: string }[]; footer: string };
   updated: string;
   /** The app's current color set, so the widgets match it. */
   theme: { card: string; text: string; accent: string; accent2: string; dark: boolean };
@@ -53,16 +59,69 @@ function speciesLine(o: Observation, max = 4): string {
   return list.length > max ? `${shown} ועוד ${list.length - max}` : shown;
 }
 
+const shortDate = (iso: string): string => new Date(iso).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit' });
+
+/** Most recent sighting and count per species. */
+function sightings(observations: Observation[]): Map<string, { count: number; last: string }> {
+  const out = new Map<string, { count: number; last: string }>();
+  for (const o of observations) {
+    for (const name of new Set(entriesOf(o).map((e) => e.species).filter(Boolean))) {
+      const cur = out.get(name);
+      if (!cur) out.set(name, { count: 1, last: o.dateTime });
+      else { cur.count++; if (o.dateTime > cur.last) cur.last = o.dateTime; }
+    }
+  }
+  return out;
+}
+
+function speciesListFor(all: string[], seen: Map<string, { count: number; last: string }>): WidgetSnapshot['speciesList'] {
+  const seenNames = [...seen.keys()].sort((a, b) => (seen.get(a)!.last < seen.get(b)!.last ? 1 : -1));
+  const seenSet = new Set(seenNames);
+  return [
+    ...seenNames.map((name) => {
+      const s = seen.get(name)!;
+      return { name, seen: true, line: `${s.count === 1 ? 'תצפית אחת' : `${s.count} תצפיות`} · לאחרונה ${shortDate(s.last)}` };
+    }),
+    ...all.filter((n) => !seenSet.has(n)).map((name) => ({ name, seen: false, line: 'עוד לא נצפה' })),
+  ];
+}
+
+function dashboardFor(observations: Observation[], liferCount: number, seenCount: number): WidgetSnapshot['dashboard'] {
+  const now = new Date();
+  const year = String(now.getFullYear());
+  const month = `${year}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const local = (iso: string): string => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const inYear = observations.filter((o) => local(o.dateTime).startsWith(year));
+  const inMonth = inYear.filter((o) => local(o.dateTime) === month);
+  const speciesIn = (list: Observation[]): number => new Set(list.flatMap((o) => entriesOf(o).map((e) => e.species).filter(Boolean))).size;
+  const latest = observations.reduce<string>((m, o) => (o.dateTime > m ? o.dateTime : m), '');
+  let footer = 'עדיין אין תצפיות';
+  if (latest) {
+    const days = Math.floor((new Date(now.toDateString()).getTime() - new Date(new Date(latest).toDateString()).getTime()) / 86400000);
+    footer = days <= 0 ? 'התצפית האחרונה: היום' : days === 1 ? 'התצפית האחרונה: אתמול' : `התצפית האחרונה: לפני ${days} ימים`;
+  }
+  const monthName = now.toLocaleDateString('he-IL', { month: 'long' });
+  return {
+    title: `דשבורד · ${year}`,
+    tiles: [
+      { value: String(inYear.length), label: 'תצפיות השנה' },
+      { value: String(speciesIn(inYear)), label: 'מינים השנה' },
+      { value: String(inMonth.length), label: `תצפיות ב${monthName}` },
+      { value: String(speciesIn(inMonth)), label: `מינים ב${monthName}` },
+      { value: String(seenCount), label: 'מינים בסך הכל' },
+      { value: String(liferCount), label: 'לייפרים' },
+    ],
+    footer,
+  };
+}
+
 export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot; birdPhoto: BirdPhoto | null }> {
   const input = await loadSpeciesStatsInput();
   const sets = computeSpeciesSets(input);
-  const listed = new Set(sets.all);
-  const seenListed = sets.seen.filter((n) => listed.has(n)).length;
+  const seen = sightings(input.observations);
   const active = input.observations
     .filter((o) => o.status === 'active')
     .sort((a, b) => ((a.startTime || a.dateTime) < (b.startTime || b.dateTime) ? 1 : -1))[0];
-  // listObservations() is newest first; an ongoing one isn't "the last" yet.
-  const last = input.observations.find((o) => o.status !== 'active');
   const birdName = pickBirdOfDay(input.speciesList);
   let birdPhoto: BirdPhoto | null = null;
   let birdSeen = 0;
@@ -82,20 +141,18 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
       subtitle: `מ-${time(active.startTime || active.dateTime)} · ${entriesOf(active).filter((e) => e.species).length} מינים`,
       species: speciesLine(active),
     } : null,
-    species: {
-      seen: sets.seen.length,
-      total: sets.all.length,
-      percent: sets.all.length ? Math.round((seenListed / sets.all.length) * 100) : 0,
-      target: sets.target.length,
-      lifers: sets.lifers.length,
-      foreign: sets.foreign.length,
-    },
     bird: birdName ? {
       name: birdName,
       en: getSpeciesDetail(birdName).en,
       line: birdSeen ? `נצפה ${birdSeen === 1 ? 'פעם אחת' : `${birdSeen} פעמים`}` : 'עוד לא נצפה',
     } : null,
-    last: last ? { id: last.id, title: last.locationName || 'ללא מיקום', when: whenLabel(last.dateTime), species: speciesLine(last) } : null,
+    observations: [...input.observations]
+      .sort((a, b) => (a.status === 'active') !== (b.status === 'active') ? (a.status === 'active' ? -1 : 1) : (a.dateTime < b.dateTime ? 1 : -1))
+      .slice(0, 60)
+      .map((o) => ({ id: o.id, title: o.locationName || 'ללא מיקום', when: o.status === 'active' ? `פעילה · מ-${time(o.startTime || o.dateTime)}` : whenLabel(o.dateTime), species: speciesLine(o, 3), active: o.status === 'active' })),
+    speciesList: speciesListFor(sets.all, seen),
+    speciesCount: `${sets.seen.length} מתוך ${sets.all.length}`,
+    dashboard: dashboardFor(input.observations, sets.lifers.length, sets.seen.length),
     updated: `עודכן ${time(new Date().toISOString())}`,
     theme: (({ card, text, accent, accent2, dark }) => ({ card, text, accent, accent2, dark }))(currentPalette()),
   };

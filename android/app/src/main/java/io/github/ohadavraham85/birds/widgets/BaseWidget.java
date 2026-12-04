@@ -46,8 +46,43 @@ abstract class BaseWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
-        RemoteViews views = render(c);
-        for (int id : ids) manager.updateAppWidget(id, views);
+        for (int id : ids) {
+            RemoteViews views = render(c);
+            perWidget(c, views, id);
+            manager.updateAppWidget(id, views);
+        }
+        if (listKind() != null) manager.notifyAppWidgetViewDataChanged(ids, R.id.w_list);
+    }
+
+    /** "obs" / "species" for the scrolling widgets (ListWidgetService). */
+    protected String listKind() {
+        return null;
+    }
+
+    /** Connects a scrolling widget's list to its rows and their taps. */
+    private void perWidget(Context c, RemoteViews v, int id) {
+        String kind = listKind();
+        if (kind == null) return;
+        Intent svc = new Intent(c, ListWidgetService.class);
+        svc.putExtra(ListWidgetService.EXTRA_KIND, kind);
+        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
+        v.setRemoteAdapter(R.id.w_list, svc);
+        v.setEmptyView(R.id.w_list, R.id.w_empty);
+        // Each row fills in its own birds://… address (setOnClickFillInIntent).
+        Intent template = new Intent(Intent.ACTION_VIEW);
+        template.setPackage(c.getPackageName());
+        template.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+        v.setPendingIntentTemplate(R.id.w_list, PendingIntent.getActivity(c, ("list-" + kind + id).hashCode(), template, flags));
+    }
+
+    /** a mixed toward b by t (0…1), opaque. */
+    static int blend(int a, int b, float t) {
+        int r = Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * t);
+        int g = Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * t);
+        int bl = Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t);
+        return Color.rgb(r, g, bl);
     }
 
     RemoteViews render(Context c) {
@@ -67,7 +102,7 @@ abstract class BaseWidget extends AppWidgetProvider {
     }
 
     static void refreshAll(Context c) {
-        BaseWidget[] all = { new ActiveWidget(), new SpeciesWidget(), new BirdWidget(), new LastWidget() };
+        BaseWidget[] all = { new ActiveWidget(), new SpeciesWidget(), new BirdWidget(), new LastWidget(), new SpeciesListWidget() };
         for (BaseWidget w : all) w.updateAll(c);
     }
 

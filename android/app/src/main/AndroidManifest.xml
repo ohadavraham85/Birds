@@ -84,6 +84,30 @@
                 android:resource="@xml/widget_last_info" />
         </receiver>
 
+        <receiver
+            android:name=".widgets.SpeciesListWidget"
+            android:exported="false"
+            android:label="@string/widget_species_list_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_species_list_info" />
+        </receiver>
+
+        <!-- records an open observation's route in the background (tracker/TrackerService) -->
+        <service
+            android:name=".tracker.TrackerService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- rows of the scrolling widgets -->
+        <service
+            android:name=".widgets.ListWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -103,6 +127,11 @@
     <!-- GPS point of an observation and the route tracker -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- recording a route with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- dictation and the voice assistant -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -1,0 +1,57 @@
+/* lib/tracker.ts — the Android app's background GPS recorder
+ * (android/…/tracker/TrackerService.java): keeps recording with the screen
+ * off, and saves battery by the phone's motion sensor while you stand still.
+ * Used for an open (ongoing) observation (lib/active-tracking.ts) and for a
+ * new observation's form (lib/gps-track.ts). Nothing here runs in a browser. */
+
+import { registerPlugin, type PermissionState } from '@capacitor/core';
+import type { TrackPoint } from '../types';
+
+export interface TrackerState {
+  running: boolean;
+  /** Which recording this is: an observation id, or FORM_TRACK_ID. */
+  obsId: string;
+  startedAt: number;
+  endedAt: number;
+  distance: number;
+  count: number;
+  points?: TrackPoint[];
+  /** Points in the file (with `points`). */
+  total?: number;
+}
+
+interface Perms { location: PermissionState; notifications: PermissionState }
+
+const BirdsTracker = registerPlugin<{
+  start(o: { obsId: string; title: string; detail: string }): Promise<void>;
+  update(o: { title?: string; detail?: string }): Promise<void>;
+  stop(): Promise<TrackerState>;
+  status(): Promise<TrackerState>;
+  points(o: { from: number }): Promise<TrackerState>;
+  clear(): Promise<void>;
+  checkPermissions(): Promise<Perms>;
+  requestPermissions(o?: { permissions: ('location' | 'notifications')[] }): Promise<Perms>;
+}>('BirdsTracker');
+
+/** The recording of a new observation's form, before it has an id. */
+export const FORM_TRACK_ID = '__form__';
+
+/** Asks for location (and, for the recording's notification, notifications). */
+export async function ensureTrackerPermission(): Promise<boolean> {
+  let p = await BirdsTracker.checkPermissions();
+  if (p.location !== 'granted') p = await BirdsTracker.requestPermissions({ permissions: ['location', 'notifications'] });
+  return p.location === 'granted';
+}
+
+/** false when location permission was refused. */
+export async function startTracker(obsId: string, title: string, detail: string): Promise<boolean> {
+  if (!(await ensureTrackerPermission())) return false;
+  await BirdsTracker.start({ obsId, title, detail });
+  return true;
+}
+
+export const updateTracker = (title: string, detail: string): Promise<void> => BirdsTracker.update({ title, detail });
+export const stopTracker = (): Promise<TrackerState> => BirdsTracker.stop();
+export const trackerStatus = (): Promise<TrackerState> => BirdsTracker.status();
+export const trackerPoints = (from: number): Promise<TrackerState> => BirdsTracker.points({ from });
+export const clearTracker = (): Promise<void> => BirdsTracker.clear();
