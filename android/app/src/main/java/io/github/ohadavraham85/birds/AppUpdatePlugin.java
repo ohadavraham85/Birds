@@ -44,6 +44,29 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
+    /** The version of the newest published APK: GitHub answers
+     * releases/latest/download/birds.apk with a redirect to
+     * releases/download/v<version>/birds.apk — read it from there. */
+    @PluginMethod
+    public void latest(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) { call.reject("missing url"); return; }
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(15000);
+            int code = c.getResponseCode();
+            String location = c.getHeaderField("Location");
+            c.disconnect();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("/download/v([0-9.]+)/").matcher(location == null ? "" : location);
+            call.resolve(new JSObject().put("version", code >= 300 && code < 400 && m.find() ? m.group(1) : ""));
+        } catch (Exception e) {
+            call.resolve(new JSObject().put("version", ""));
+        }
+    }
+
     @PluginMethod
     public void install(PluginCall call) {
         String url = call.getString("url");

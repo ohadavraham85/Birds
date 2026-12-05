@@ -34,7 +34,7 @@ import * as speciesView from './views/species';
 import * as galleryView from './views/gallery';
 import * as settingsView from './views/settings';
 import * as seriesView from './views/series';
-import { isNativeApp, AppUpdate, apkUrl } from './lib/native';
+import { isNativeApp, AppUpdate, apkUrl, latestApkVersion } from './lib/native';
 import { setupAppLinks } from './lib/app-links';
 import { startWidgetSync } from './lib/widgets';
 
@@ -221,15 +221,18 @@ async function setupVersionBadge(): Promise<void> {
   } catch { /* dev — no version.json */ }
 }
 
-/** In the Android app the bundled version.json never changes — the newest
- * one is on the website, and each release's APK sits on its GitHub release. */
-const WEBSITE_VERSION_URL = 'https://ohadavraham85.github.io/Birds/version.json';
+/** The Android app's bundled version.json never changes — it asks GitHub
+ * for the newest APK instead (fetchDeployedVersion); each release's APK sits
+ * on its GitHub release. */
 /** The release whose APK the banner offers (Android app only). */
 let pendingApkVersion = '';
 
 async function fetchDeployedVersion(): Promise<string> {
+  // The Android app updates to the newest APK — ask GitHub for that directly;
+  // the website can lag behind it (or run ahead of it) by a few minutes.
+  if (isNativeApp()) return latestApkVersion();
   try {
-    const res = await fetch(`${isNativeApp() ? WEBSITE_VERSION_URL : 'version.json'}?t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
     return String((await res.json()).version || '');
   } catch {
     return '';

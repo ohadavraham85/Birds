@@ -13,7 +13,14 @@ export function isNativeApp(): boolean {
 export const AppUpdate = registerPlugin<{
   exists(options: { url: string }): Promise<{ exists: boolean }>;
   install(options: { url: string }): Promise<void>;
+  latest(options: { url: string }): Promise<{ version: string }>;
 }>('AppUpdate');
+
+/** The newest published APK's version ('' when unknown / offline). */
+export async function latestApkVersion(): Promise<string> {
+  const r = await AppUpdate.latest({ url: 'https://github.com/ohadavraham85/Birds/releases/latest/download/birds.apk' }).catch(() => ({ version: '' }));
+  return r.version;
+}
 
 /** Where CI puts the APK of a given release. */
 export const apkUrl = (version: string): string =>
