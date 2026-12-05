@@ -27,6 +27,7 @@ import {
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { trackerDiagnostics, openPhoneSettings, ensureTrackerPermission, trackerStatus, startTracker, stopTracker, clearTracker, TRACKING_NOTIFICATION_ID, type TrackerDiagnostics } from '../lib/tracker';
 import { fmtDistance } from '../lib/gps-track';
+import { WIDGET_KINDS, widgetProviders, pinWidget, refreshWidgets, type WidgetKind } from '../lib/widgets';
 import { pickLocation, type LatLng } from '../lib/location-picker';
 import { toast, confirmDialog, fmtDateTime, showModal } from '../lib/ui';
 import { isPatternLockEnabled, clearPatternLock, renderPatternSetup } from '../lib/pattern-lock';
@@ -83,7 +84,7 @@ let photoImportObsCache: Observation[] = [];
 
 /* ---------- category menu ---------- */
 
-type SettingsCategory = 'appearance' | 'sync' | 'assistant' | 'lists' | 'equipment' | 'photos' | 'notifications' | 'files' | 'security' | 'data';
+type SettingsCategory = 'appearance' | 'sync' | 'assistant' | 'lists' | 'equipment' | 'photos' | 'notifications' | 'widgets' | 'files' | 'security' | 'data';
 let activeCategory: SettingsCategory | null = null;
 
 const CATEGORY_META: Record<SettingsCategory, { icon: IconName; title: string; subtitle: string }> = {
@@ -94,6 +95,7 @@ const CATEGORY_META: Record<SettingsCategory, { icon: IconName; title: string; s
   equipment: { icon: 'binoculars', title: 'מלאי ציוד', subtitle: 'מצלמות, עדשות, משקפות וציוד נלווה — סינון וייצוא' },
   photos: { icon: 'camera', title: 'ייבוא תמונות', subtitle: 'שיוך תמונות לתצפיות לפי תאריך' },
   notifications: { icon: 'bell', title: 'התראות', subtitle: 'תזכורות נדידה, "בתאריך הזה" וחוסר פעילות' },
+  widgets: { icon: 'grid', title: 'ווידג\'טים', subtitle: 'הוספת ווידג\'טים למסך הבית של הטלפון' },
   files: { icon: 'folder', title: 'קבצים', subtitle: 'דוחות תצפית וקבצים חיצוניים' },
   security: { icon: 'lock', title: 'נעילת דפוס', subtitle: 'הגנה על האפליקציה בעזרת דפוס נעילה' },
   data: { icon: 'database', title: 'נתונים מקומיים', subtitle: 'מידע על המכשיר, מחיקת הכל' },
@@ -112,7 +114,7 @@ function renderCategoryMenu(): void {
   container.innerHTML = `
     <h2>הגדרות</h2>
     <div class="settings-menu">
-      ${(Object.keys(CATEGORY_META) as SettingsCategory[]).map((id) => {
+      ${(Object.keys(CATEGORY_META) as SettingsCategory[]).filter((id) => id !== 'widgets' || isNativeApp()).map((id) => {
         const c = CATEGORY_META[id];
         return `
         <button type="button" class="settings-menu-row" data-cat="${id}">
@@ -176,6 +178,7 @@ export async function activate(): Promise<void> {
     ${activeCategory === 'sync' ? syncHtml(fbCode) : ''}
     ${activeCategory === 'assistant' ? assistantHtml() : ''}
     ${activeCategory === 'notifications' ? notificationsHtml(notifSupported, notifPermission, notifEnabled, notifMigration, notifOnThisDay, notifInactivity) : ''}
+    ${activeCategory === 'widgets' ? '<div class="settings-card" id="s-widgets">בודק...</div>' : ''}
     ${activeCategory === 'lists' ? listsHtml() : ''}
     ${activeCategory === 'equipment' ? equipmentHtml() : ''}
     ${activeCategory === 'photos' ? photosHtml() : ''}
@@ -190,6 +193,7 @@ export async function activate(): Promise<void> {
   if (activeCategory === 'sync') wireSync();
   if (activeCategory === 'assistant') wireAssistant(container);
   if (activeCategory === 'notifications' && notifSupported) wireNotifications();
+  if (activeCategory === 'widgets') void renderWidgetsCard();
   if (activeCategory === 'lists') wireLists();
   if (activeCategory === 'equipment') wireEquipment(container);
   if (activeCategory === 'photos') wirePhotos();
@@ -452,6 +456,45 @@ function notificationsHtml(notifSupported: boolean, notifPermission: NotifPermis
       </div>
     </div>` : ''}
   `;
+}
+
+/* ---------- ווידג'טים (Android app) ---------- */
+
+/** Each widget with a button that asks the home screen to add it — also
+ * when the phone's own widget list doesn't show it. */
+async function renderWidgetsCard(): Promise<void> {
+  const box = container.querySelector<HTMLElement>('#s-widgets');
+  if (!box) return;
+  let info: Awaited<ReturnType<typeof widgetProviders>>;
+  try { info = await widgetProviders(); } catch (err) {
+    box.textContent = `לא הצלחתי לבדוק: ${(err as Error).message}`;
+    return;
+  }
+  box.innerHTML = `
+    <h3>${icon('grid')} ווידג'טים למסך הבית</h3>
+    <p style="font-size:.9rem;color:var(--ink-soft);margin-top:0">
+      ${info.canPin ? 'לחיצה על "הוספה" מבקשת מהטלפון להוסיף את הווידג\'ט למסך הבית. אחרי שמאשרים אפשר להזיז אותו ולשנות את גודלו בלחיצה ארוכה.' : 'הטלפון לא מאפשר לאפליקציה להוסיף ווידג\'טים בעצמה. מוסיפים אותם בלחיצה ארוכה על מסך הבית ← ווידג\'טים ← יומן צפרות.'}
+    </p>
+    <div class="diag-list">
+      ${WIDGET_KINDS.map((w) => {
+        const known = info.known.includes(w.kind);
+        const placed = info.placed[w.kind] || 0;
+        return `
+        <div class="diag-row ${known ? 'diag-ok' : 'diag-warn'}">
+          <span class="diag-text"><strong>${w.title}</strong><br><span class="hint">${w.desc}${placed ? ` · על המסך: ${placed}` : ''}${known ? '' : ' · הטלפון עוד לא מכיר אותו — הפעלה מחדש של הטלפון אמורה לעזור'}</span></span>
+          ${info.canPin ? `<button type="button" class="btn btn-sm btn-primary" data-pin="${w.kind}">הוספה</button>` : ''}
+        </div>`;
+      }).join('')}
+    </div>
+    <p class="hint">הטלפון מכיר ${info.known.length} מתוך ${WIDGET_KINDS.length} הווידג'טים.</p>`;
+  box.querySelector('.diag-list')!.addEventListener('click', (e) => {
+    const kind = (e.target as HTMLElement).closest<HTMLElement>('[data-pin]')?.dataset.pin as WidgetKind | undefined;
+    if (!kind) return;
+    void pinWidget(kind).then((r) => {
+      if (!r.ok) toast('הטלפון לא אישר הוספה מהאפליקציה — אפשר להוסיף בלחיצה ארוכה על מסך הבית', true, 6000);
+      else refreshWidgets();
+    });
+  });
 }
 
 type DiagFix = 'notif-permission' | 'notifications' | 'location' | 'battery' | 'alarms' | 'promoted';

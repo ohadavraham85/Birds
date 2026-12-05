@@ -21,7 +21,24 @@ type BirdPhoto = { img: ObservationImage; obsId: string };
 
 interface BirdsWidgetsPlugin {
   update(options: { snapshot: string; birdImage?: string; mapImage?: string }): Promise<void>;
+  providers(): Promise<{ known: WidgetKind[]; placed: Record<WidgetKind, number>; canPin: boolean }>;
+  pin(options: { kind: WidgetKind }): Promise<{ ok: boolean }>;
 }
+
+export type WidgetKind = 'active' | 'observations' | 'species-list' | 'dashboard' | 'bird' | 'map';
+
+/** The widgets, in the order Settings ← ווידג'טים lists them. */
+export const WIDGET_KINDS: { kind: WidgetKind; title: string; desc: string }[] = [
+  { kind: 'observations', title: 'התצפיות שלי', desc: 'רשימה נגללת עם כפתור לתצפית חדשה' },
+  { kind: 'map', title: 'מפה', desc: 'מפת האזור, עם כפתור להוספת מיקום' },
+  { kind: 'active', title: 'תצפית פעילה', desc: 'התצפית הפתוחה, עם כפתורים לתצפית חדשה ולעוזר הקולי' },
+  { kind: 'species-list', title: 'רשימת המינים', desc: 'עברית ואנגלית, עם כפתור חיפוש' },
+  { kind: 'dashboard', title: 'דשבורד', desc: 'המספרים של השנה והחודש' },
+  { kind: 'bird', title: 'ציפור היום', desc: 'מין אחר בכל יום, עם התמונה שלך שלו' },
+];
+
+export const widgetProviders = (): ReturnType<BirdsWidgetsPlugin['providers']> => BirdsWidgets.providers();
+export const pinWidget = (kind: WidgetKind): Promise<{ ok: boolean }> => BirdsWidgets.pin({ kind });
 const BirdsWidgets = registerPlugin<BirdsWidgetsPlugin>('BirdsWidgets');
 
 /** What every widget shows; the native side only lays these texts out. */
