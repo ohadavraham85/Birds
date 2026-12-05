@@ -12,6 +12,7 @@ import { getFirebaseSyncCode } from '../firebase/firestore-sync';
 import { showModal } from './ui';
 import { icon } from './icons';
 import { toast } from './ui';
+import { openAddLocation } from './add-location';
 import { closeActiveObservation, getActiveObservation } from './voice-assistant';
 import { onObservationOpened, refreshActiveObservation, startObservationTracking } from './active-tracking';
 import { initNativeNotifications, checkAndNotify } from './notifications';
@@ -31,6 +32,9 @@ export function openAppLink(raw: string): void {
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
+    case 'map': navigate('map'); break;
+    // the map widget's "+ מיקום"
+    case 'add-location': navigate('map'); openAddLocation(); break;
     // buttons of the open observation's notification (lib/active-tracking.ts)
     case 'track':
       void getActiveObservation().then(async (o) => {

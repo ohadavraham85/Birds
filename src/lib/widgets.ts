@@ -7,19 +7,20 @@
  * and when the app goes to the background. Nothing here runs in a browser. */
 
 import { registerPlugin } from '@capacitor/core';
-import { onDataChanged } from '../db/repository';
 import { isNativeApp } from './native';
 import { entriesOf, entryImages } from './observation';
 import { getImageObjectUrl } from './media';
 import { getSpeciesDetail } from './species-details-cache';
 import { computeSpeciesSets, loadSpeciesStatsInput, pickBirdOfDay } from './species-stats';
 import { currentPalette } from './theme';
+import { renderWidgetMap, nearbyPins, type WidgetMapPin } from './widget-map';
+import { getSetting, onDataChanged } from '../db/repository';
 import type { Observation, ObservationImage } from '../types';
 
 type BirdPhoto = { img: ObservationImage; obsId: string };
 
 interface BirdsWidgetsPlugin {
-  update(options: { snapshot: string; birdImage?: string }): Promise<void>;
+  update(options: { snapshot: string; birdImage?: string; mapImage?: string }): Promise<void>;
 }
 const BirdsWidgets = registerPlugin<BirdsWidgetsPlugin>('BirdsWidgets');
 
@@ -33,6 +34,8 @@ export interface WidgetSnapshot {
    * rest of the list. */
   speciesList: { name: string; en: string; badge: string; seen: boolean }[];
   speciesCount: string;
+  /** "מפה" — the caption under the map picture. */
+  map: { caption: string };
   /** "דשבורד" — six number tiles and a line under them. */
   dashboard: { title: string; tiles: { value: string; label: string }[]; footer: string };
   updated: string;
@@ -116,7 +119,7 @@ function dashboardFor(observations: Observation[], liferCount: number, seenCount
   };
 }
 
-export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot; birdPhoto: BirdPhoto | null }> {
+export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot; birdPhoto: BirdPhoto | null; mapPins: WidgetMapPin[] }> {
   const input = await loadSpeciesStatsInput();
   const sets = computeSpeciesSets(input);
   const seen = sightings(input.observations);
@@ -154,10 +157,32 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
     speciesList: speciesListFor(sets.all, seen),
     speciesCount: `${sets.seen.length} מתוך ${sets.all.length}`,
     dashboard: dashboardFor(input.observations, sets.lifers.length, sets.seen.length),
+    map: { caption: '' },
     updated: `עודכן ${time(new Date().toISOString())}`,
     theme: (({ card, text, accent, accent2, dark }) => ({ card, text, accent, accent2, dark }))(currentPalette()),
   };
-  return { snapshot, birdPhoto };
+  // the map: the open observation (else the latest one placed), places seen
+  // nearby and saved places
+  const pointOf = (o: Observation): { lat: number; lng: number } | null =>
+    o.lat != null && o.lng != null && (o.lat !== 0 || o.lng !== 0) ? { lat: o.lat, lng: o.lng } : input.locationPoints.get(o.locationName) ?? null;
+  const placed = [...input.observations].filter((o) => pointOf(o)).sort((a, b) => (a.dateTime < b.dateTime ? 1 : -1));
+  const focusObs = (active && pointOf(active) ? active : null) ?? placed[0] ?? null;
+  const mapPins: WidgetMapPin[] = [];
+  if (focusObs) {
+    mapPins.push({ ...pointOf(focusObs)!, kind: 'focus' });
+    const seenAt = new Set<string>();
+    for (const o of placed) {
+      if (o === focusObs) continue;
+      const p = pointOf(o)!;
+      const key = `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
+      if (!seenAt.has(key)) { seenAt.add(key); mapPins.push({ ...p, kind: 'obs' }); }
+    }
+    for (const p of input.locationPoints.values()) mapPins.push({ ...p, kind: 'place' });
+    const near = nearbyPins(mapPins);
+    const places = near.filter((p) => p.kind !== 'place').length;
+    snapshot.map.caption = `${focusObs === active ? 'תצפית פעילה' : 'אחרונה'}: ${focusObs.locationName || 'ללא שם'}${focusObs === active ? '' : ` · ${whenLabel(focusObs.dateTime)}`}${places > 1 ? ` · ${places} מקומות באזור` : ''}`;
+  }
+  return { snapshot, birdPhoto, mapPins };
 }
 
 /** A small square JPEG (base64, no prefix) of the photo, for the widget. */
@@ -173,9 +198,18 @@ async function thumbnailBase64(img: ObservationImage, obsId: string, size = 320)
 }
 
 let lastBirdKey = '';
+let lastMapKey = '';
 
 async function push(): Promise<void> {
-  const { snapshot, birdPhoto } = await buildWidgetSnapshot();
+  const { snapshot, birdPhoto, mapPins } = await buildWidgetSnapshot();
+  // The map needs tiles from the internet — redraw it only when its pins,
+  // colors or map style changed (and keep the old picture when offline).
+  const mapKey = JSON.stringify([nearbyPins(mapPins).map((p) => [p.lat.toFixed(4), p.lng.toFixed(4), p.kind]), snapshot.theme.accent, await getSetting('mapLayerSatellite', true)]);
+  let mapImage: string | undefined;
+  if (mapKey !== lastMapKey) {
+    mapImage = mapPins.length ? (await renderWidgetMap(mapPins, snapshot.theme.accent).catch(() => null)) ?? undefined : '';
+    if (mapImage !== undefined) lastMapKey = mapKey;
+  }
   // The picture changes once a day at most — don't re-encode it every time.
   const birdKey = birdPhoto ? `${snapshot.bird?.name}|${birdPhoto.img.localId}` : '';
   let birdImage: string | undefined;
@@ -183,15 +217,23 @@ async function push(): Promise<void> {
     birdImage = birdPhoto ? await thumbnailBase64(birdPhoto.img, birdPhoto.obsId).catch(() => undefined) : '';
     lastBirdKey = birdKey;
   }
-  await BirdsWidgets.update({ snapshot: JSON.stringify(snapshot), ...(birdImage !== undefined ? { birdImage } : {}) });
+  await BirdsWidgets.update({ snapshot: JSON.stringify(snapshot), ...(birdImage !== undefined ? { birdImage } : {}), ...(mapImage !== undefined ? { mapImage } : {}) });
 }
 
 /** Keeps the widgets current while the app runs: on start, after every data
  * change (debounced) and when the app goes to the background. */
+let scheduleWidgets: (delay?: number) => void = () => undefined;
+
+/** Redraw the widgets now (after a change that doesn't fire onDataChanged,
+ * e.g. a saved place). */
+export function refreshWidgets(): void {
+  scheduleWidgets(300);
+}
+
 export function startWidgetSync(): void {
   if (!isNativeApp()) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const schedule = (delay = 1500): void => {
+  const schedule = scheduleWidgets = (delay = 1500): void => {
     clearTimeout(timer);
     timer = setTimeout(() => { void push().catch((err: unknown) => console.warn('widgets', err)); }, delay);
   };

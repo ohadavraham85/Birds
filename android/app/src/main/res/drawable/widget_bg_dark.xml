@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The map widget's outline: clips the map picture to rounded corners (Android 12+). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FF3D4A3F" />
+    <corners android:radius="@dimen/widget_radius" />
+</shape>

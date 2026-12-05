@@ -23,21 +23,39 @@ final class WidgetStore {
 
     private WidgetStore() {}
 
-    static void save(Context c, String snapshot, String birdImageB64) throws IOException {
+    private static final String MAP_IMAGE = "widget_map.jpg";
+
+    static void save(Context c, String snapshot, String birdImageB64, String mapImageB64) throws IOException {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, snapshot).apply();
-        if (birdImageB64 == null) return;
-        File file = new File(c.getFilesDir(), IMAGE);
-        if (birdImageB64.isEmpty()) {
+        saveImage(c, IMAGE, birdImageB64);
+        saveImage(c, MAP_IMAGE, mapImageB64);
+    }
+
+    /** null = unchanged, "" = remove. */
+    private static void saveImage(Context c, String name, String b64) throws IOException {
+        if (b64 == null) return;
+        File file = new File(c.getFilesDir(), name);
+        if (b64.isEmpty()) {
             //noinspection ResultOfMethodCallIgnored
             file.delete();
             return;
         }
-        byte[] bytes = Base64.decode(birdImageB64, Base64.DEFAULT);
-        File tmp = new File(c.getFilesDir(), IMAGE + ".tmp");
+        byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+        File tmp = new File(c.getFilesDir(), name + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(bytes);
         }
         if (!tmp.renameTo(file)) throw new IOException("rename failed");
+    }
+
+    /** The map picture, in a compact pixel format (a widget's pictures
+     * travel to the home screen in one limited-size message). */
+    static Bitmap mapImage(Context c) {
+        File file = new File(c.getFilesDir(), MAP_IMAGE);
+        if (!file.exists()) return null;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.RGB_565;
+        return BitmapFactory.decodeFile(file.getAbsolutePath(), o);
     }
 
     /** null until the app has run once. */

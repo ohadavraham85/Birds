@@ -102,7 +102,7 @@ abstract class BaseWidget extends AppWidgetProvider {
     }
 
     static void refreshAll(Context c) {
-        BaseWidget[] all = { new ActiveWidget(), new SpeciesWidget(), new BirdWidget(), new LastWidget(), new SpeciesListWidget() };
+        BaseWidget[] all = { new ActiveWidget(), new SpeciesWidget(), new BirdWidget(), new LastWidget(), new SpeciesListWidget(), new MapWidget() };
         for (BaseWidget w : all) w.updateAll(c);
     }
 

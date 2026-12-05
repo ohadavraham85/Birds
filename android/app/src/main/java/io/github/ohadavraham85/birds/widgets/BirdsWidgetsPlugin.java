@@ -18,7 +18,7 @@ public class BirdsWidgetsPlugin extends Plugin {
         }
         try {
             // null = picture unchanged, "" = no picture any more
-            WidgetStore.save(getContext(), snapshot, call.getString("birdImage"));
+            WidgetStore.save(getContext(), snapshot, call.getString("birdImage"), call.getString("mapImage"));
             BaseWidget.refreshAll(getContext());
             call.resolve();
         } catch (Exception e) {
