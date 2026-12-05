@@ -28,7 +28,7 @@ export function openAppLink(raw: string): void {
   const name = url.searchParams.get('name') || '';
   switch (target) {
     case 'new': navigate('form'); break;
-    case 'assistant': navigate('home'); openVoiceAssistant(); break;
+    case 'assistant': navigate('home'); openVoiceAssistant({ listen: url.searchParams.has('listen') }); break;
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;

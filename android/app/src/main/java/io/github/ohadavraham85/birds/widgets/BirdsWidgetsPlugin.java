@@ -42,11 +42,12 @@ public class BirdsWidgetsPlugin extends Plugin {
             case "dashboard": return SpeciesWidget.class;
             case "bird": return BirdWidget.class;
             case "map": return MapWidget.class;
+            case "voice": return VoiceWidget.class;
             default: return null;
         }
     }
 
-    private static final String[] KINDS = { "active", "observations", "species-list", "dashboard", "bird", "map" };
+    private static final String[] KINDS = { "active", "observations", "species-list", "dashboard", "bird", "map", "voice" };
 
     /** Which widgets the phone knows about, how many of each are placed,
      * and whether the app may put one on the home screen itself. */

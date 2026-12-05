@@ -24,7 +24,7 @@ interface BirdsWidgetsPlugin {
   pin(options: { kind: WidgetKind }): Promise<{ ok: boolean }>;
 }
 
-export type WidgetKind = 'active' | 'observations' | 'species-list' | 'dashboard' | 'bird' | 'map';
+export type WidgetKind = 'active' | 'observations' | 'species-list' | 'dashboard' | 'bird' | 'map' | 'voice';
 
 /** The widgets, in the order Settings ← ווידג'טים lists them. */
 export const WIDGET_KINDS: { kind: WidgetKind; title: string; desc: string }[] = [
@@ -34,6 +34,7 @@ export const WIDGET_KINDS: { kind: WidgetKind; title: string; desc: string }[] =
   { kind: 'species-list', title: 'רשימת המינים', desc: 'עברית ואנגלית, עם כפתור חיפוש' },
   { kind: 'dashboard', title: 'דשבורד', desc: 'המספרים של השנה והחודש' },
   { kind: 'bird', title: 'ציפור היום', desc: 'מין אחר בכל יום, עם התמונה שלך שלו' },
+  { kind: 'voice', title: 'עוזר קולי', desc: 'לחיצה אחת ומדברים: פתיחת תצפית, הוספת ציפורים ושאלות' },
 ];
 
 export const widgetProviders = (): ReturnType<BirdsWidgetsPlugin['providers']> => BirdsWidgets.providers();

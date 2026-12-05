@@ -119,6 +119,18 @@
                 android:resource="@xml/widget_map_info" />
         </receiver>
 
+        <receiver
+            android:name=".widgets.VoiceWidget"
+            android:exported="false"
+            android:label="@string/widget_voice_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_voice_info" />
+        </receiver>
+
         <!-- rows of the scrolling widgets -->
         <service
             android:name=".widgets.ListWidgetService"

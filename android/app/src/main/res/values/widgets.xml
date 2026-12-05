@@ -14,4 +14,6 @@
     <string name="widget_species_list_desc">המינים שראיתם, מהאחרון שנצפה, ואחריהם שאר הרשימה</string>
     <string name="widget_map_label">מפה</string>
     <string name="widget_map_desc">כל ישראל עם המקומות שצפיתם בהם; לחיצה על נקודה מתקרבת אליה, וכפתור להוספת מיקום</string>
+    <string name="widget_voice_label">עוזר קולי</string>
+    <string name="widget_voice_desc">לחיצה אחת ומדברים: פתיחת תצפית, הוספת ציפורים ושאלות</string>
 </resources>

@@ -20,11 +20,12 @@ import type { Observation } from '../types';
 const EXAMPLES = ['תפתח תצפית בנחל תבור', 'תוסיף 2 חיוואים', 'ראיתי עוד כוס חורבות', 'סגור תצפית', 'מתי ראיתי נשר מקראי בתקופה האחרונה?'];
 
 /** Takes the key pasted on another device first (lib/gemini.ts's syncGeminiKey). */
-export function openVoiceAssistant(): void {
-  void syncGeminiKey().then(showVoiceAssistant);
+export function openVoiceAssistant(options: { listen?: boolean } = {}): void {
+  void syncGeminiKey().then(() => showVoiceAssistant(options.listen ?? false));
 }
 
-function showVoiceAssistant(): void {
+/** listen: start the microphone right away (the voice-assistant widget). */
+function showVoiceAssistant(listen: boolean): void {
   const wrap = document.createElement('div');
   wrap.className = 'va';
   if (!hasGeminiKey()) {
@@ -206,6 +207,7 @@ function showVoiceAssistant(): void {
 
   void getActiveObservation().then((a) => { active = a; renderSession(); });
   renderSession();
+  if (listen && micBtn) setTimeout(() => micBtn.click(), 400);
 }
 
 /** Top-of-screen entry point (home and journal): the active ongoing
