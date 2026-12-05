@@ -10,11 +10,11 @@ import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './native';
 import { entriesOf, entryImages } from './observation';
 import { getImageObjectUrl } from './media';
-import { getSpeciesDetail } from './species-details-cache';
+import { getSpeciesDetail, speciesStatusTag } from './species-details-cache';
 import { computeSpeciesSets, loadSpeciesStatsInput, pickBirdOfDay } from './species-stats';
 import { currentPalette } from './theme';
 import { getSetting, onDataChanged } from '../db/repository';
-import type { Observation, ObservationImage } from '../types';
+import { SPECIES_TAG_LABELS, type Observation, type ObservationImage, type SpeciesTag } from '../types';
 
 type BirdPhoto = { img: ObservationImage; obsId: string };
 
@@ -48,7 +48,9 @@ export interface WidgetSnapshot {
   observations: { id: string; title: string; when: string; species: string; active: boolean }[];
   /** "רשימת המינים" — the species seen, most recently seen first, then the
    * rest of the list. */
-  speciesList: { name: string; en: string; badge: string; seen: boolean }[];
+  speciesList: { name: string; en: string; badge: string; seen: boolean; status: SpeciesTag; statusLabel: string }[];
+  /** How many species have each status — on the widget's filter chips. */
+  speciesStatusCounts: Record<SpeciesTag | 'all', number>;
   speciesCount: string;
   /** "מפה" — drawn by the widget itself (MapRenderer.java), so it can be
    * moved and zoomed with the app closed: every place observed and every
@@ -95,16 +97,21 @@ function sightings(observations: Observation[]): Map<string, { count: number; la
   return out;
 }
 
-function speciesListFor(all: string[], seen: Map<string, { count: number; last: string }>): WidgetSnapshot['speciesList'] {
+function speciesListFor(all: string[], seen: Map<string, { count: number; last: string }>, manual: Map<string, SpeciesTag>): WidgetSnapshot['speciesList'] {
   const seenNames = [...seen.keys()].sort((a, b) => (seen.get(a)!.last < seen.get(b)!.last ? 1 : -1));
   const seenSet = new Set(seenNames);
   const en = (name: string): string => getSpeciesDetail(name).en || '';
+  // the same status badge as the species tab (lifer = one observation, or set by hand)
+  const status = (name: string): { status: SpeciesTag; statusLabel: string } => {
+    const tag = speciesStatusTag(seen.get(name)?.count ?? 0, manual.get(name));
+    return { status: tag, statusLabel: SPECIES_TAG_LABELS[tag] };
+  };
   return [
     ...seenNames.map((name) => {
       const s = seen.get(name)!;
-      return { name, en: en(name), seen: true, badge: `${s.count}× · ${shortDate(s.last)}` };
+      return { name, en: en(name), seen: true, badge: `${s.count}× · ${shortDate(s.last)}`, ...status(name) };
     }),
-    ...all.filter((n) => !seenSet.has(n)).map((name) => ({ name, en: en(name), seen: false, badge: 'לא נצפה' })),
+    ...all.filter((n) => !seenSet.has(n)).map((name) => ({ name, en: en(name), seen: false, badge: '', ...status(name) })),
   ];
 }
 
@@ -172,13 +179,16 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
       .sort((a, b) => (a.status === 'active') !== (b.status === 'active') ? (a.status === 'active' ? -1 : 1) : (a.dateTime < b.dateTime ? 1 : -1))
       .slice(0, 60)
       .map((o) => ({ id: o.id, title: o.locationName || 'ללא מיקום', when: o.status === 'active' ? `פעילה · מ-${time(o.startTime || o.dateTime)}` : whenLabel(o.dateTime), species: speciesLine(o, 3), active: o.status === 'active' })),
-    speciesList: speciesListFor(sets.all, seen),
+    speciesList: speciesListFor(sets.all, seen, input.manualTags),
+    speciesStatusCounts: { all: 0, seen: 0, unseen: 0, target: 0, lifer: 0 },
     speciesCount: `${sets.seen.length} מתוך ${sets.all.length}`,
     dashboard: dashboardFor(input.observations, sets.lifers.length, sets.seen.length),
     map: { caption: '', satellite: await getSetting<boolean>('mapLayerSatellite', true), focus: null, pins: [] },
     updated: `עודכן ${time(new Date().toISOString())}`,
     theme: (({ card, text, accent, accent2, dark }) => ({ card, text, accent, accent2, dark }))(currentPalette()),
   };
+  snapshot.speciesStatusCounts.all = snapshot.speciesList.length;
+  for (const sp of snapshot.speciesList) snapshot.speciesStatusCounts[sp.status]++;
   // the map: every place observed and every saved place (deduplicated)
   const pointOf = (o: Observation): { lat: number; lng: number } | null =>
     o.lat != null && o.lng != null && (o.lat !== 0 || o.lng !== 0) ? { lat: o.lat, lng: o.lng } : input.locationPoints.get(o.locationName) ?? null;

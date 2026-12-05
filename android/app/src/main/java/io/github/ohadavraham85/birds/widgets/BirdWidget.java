@@ -16,9 +16,10 @@ public class BirdWidget extends BaseWidget {
 
     @Override
     protected void fill(Context c, RemoteViews v, JSONObject snap, Theme t) {
-        colorText(v, t.accent, R.id.w_label);
+        header(v, t);
         colorText(v, t.text, R.id.w_name);
-        colorText(v, t.soft, R.id.w_en, R.id.w_line);
+        colorText(v, t.soft, R.id.w_en);
+        colorText(v, t.accent, R.id.w_line);
 
         JSONObject b = snap != null ? snap.optJSONObject("bird") : null;
         if (b == null) {
