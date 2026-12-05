@@ -15,12 +15,19 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /** "מפה" — all of Israel by default, with a pin for every place observed and
- * every saved place; arrows, zoom and "back to Israel" buttons move it
- * (drawn by MapRenderer, with the app closed), a tap on the map opens the
- * app's map at the same spot, and "+ מיקום" adds the current position. */
+ * every saved place. A widget gets taps only (no pinch or drag), so: a tap
+ * on a spot moves there and zooms in; "−" zooms out, "⌂" goes back to all of
+ * Israel, "⤢" opens the app's full map at the same spot — all drawn by
+ * MapRenderer with the app closed — and "+ מיקום" adds the current position. */
 public class MapWidget extends BaseWidget {
     static final String ACTION_NAV = "io.github.ohadavraham85.birds.MAP_NAV";
     private static final String PREFS = "birds_map_widget";
+    /** The invisible 3×3 tap areas over the map (row, column; left to right). */
+    private static final int[][] CELLS = {
+        { R.id.w_cell_00, R.id.w_cell_01, R.id.w_cell_02 },
+        { R.id.w_cell_10, R.id.w_cell_11, R.id.w_cell_12 },
+        { R.id.w_cell_20, R.id.w_cell_21, R.id.w_cell_22 },
+    };
 
     @Override
     protected int layout() {
@@ -79,7 +86,16 @@ public class MapWidget extends BaseWidget {
         int z = (int) v[2];
         double x = MapRenderer.worldX(v[1], z), y = MapRenderer.worldY(v[0], z);
         double stepX = size[0] * 0.4, stepY = size[1] * 0.4;
-        switch (op) {
+        if (op != null && op.startsWith("tap")) {
+            // "tap<row><col>": move to that third of the map and zoom in
+            int row = op.charAt(3) - '0', col = op.charAt(4) - '0';
+            x += (col - 1) * size[0] / 3.0;
+            y += (row - 1) * size[1] / 3.0;
+            if (z < MapRenderer.MAX_ZOOM) { z++; x *= 2; y *= 2; }
+            saveView(c, id, MapRenderer.latOf(y, z), MapRenderer.lngOf(x, z), z);
+            return;
+        }
+        switch (op == null ? "" : op) {
             case "in": if (z < MapRenderer.MAX_ZOOM) { z++; x *= 2; y *= 2; } break;
             case "out": if (z > MapRenderer.MIN_ZOOM) { z--; x /= 2; y /= 2; } break;
             case "n": y -= stepY; break;
@@ -117,14 +133,13 @@ public class MapWidget extends BaseWidget {
             rv.setImageViewBitmap(R.id.w_map, (Bitmap) r[0]);
             rv.setViewVisibility(R.id.w_map, View.VISIBLE);
             rv.setViewVisibility(R.id.w_empty, View.GONE);
-            rv.setOnClickPendingIntent(R.id.w_main, link(c, String.format(Locale.US, "map?lat=%.5f&lng=%.5f&z=%d", v[0], v[1], z)));
-            rv.setOnClickPendingIntent(R.id.w_in, nav(c, id, "in"));
+            // the full map in the app (pinch-zoom works there), at the same spot
+            rv.setOnClickPendingIntent(R.id.w_open, link(c, String.format(Locale.US, "map?lat=%.5f&lng=%.5f&z=%d", v[0], v[1], z)));
             rv.setOnClickPendingIntent(R.id.w_out, nav(c, id, "out"));
             rv.setOnClickPendingIntent(R.id.w_home, nav(c, id, "home"));
-            rv.setOnClickPendingIntent(R.id.w_n, nav(c, id, "n"));
-            rv.setOnClickPendingIntent(R.id.w_s, nav(c, id, "s"));
-            rv.setOnClickPendingIntent(R.id.w_e, nav(c, id, "e"));
-            rv.setOnClickPendingIntent(R.id.w_w, nav(c, id, "w"));
+            for (int row = 0; row < 3; row++) for (int col = 0; col < 3; col++) {
+                rv.setOnClickPendingIntent(CELLS[row][col], nav(c, id, "tap" + row + col));
+            }
             m.updateAppWidget(id, rv);
             if ((Boolean) r[1]) break; // nothing missing — no second pass
         }
