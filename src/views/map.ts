@@ -7,6 +7,7 @@
  * מקומות/כבישים) מעל צילום האוויר. שכבת GPS מציגה את מיקום המשתמש בזמן
  * אמת, עם כפתור להתמרכזות עליו. */
 
+import type { ViewParams } from './view';
 import L from '../lib/leaflet-setup';
 import { listObservations, listTracks, getSetting, setSetting, mediaForObservation } from '../db/repository';
 import { toast } from '../lib/ui';
@@ -288,11 +289,18 @@ function groupByLocation(withCoords: Observation[]): LocationGroup[] {
 }
 
 let layersInitialized = false;
+/** Where to open the map (from the map widget), applied in activate(). */
+let pendingView: { lat: number; lng: number; zoom: number } | null = null;
+
+export function setParams(params: ViewParams): void {
+  pendingView = params.lat != null && params.lng != null && params.mapZoom != null ? { lat: params.lat, lng: params.lng, zoom: params.mapZoom } : null;
+}
 
 export async function activate(): Promise<void> {
   ensureMap();
   startGeoWatch();
   setTimeout(() => map?.invalidateSize(), 60);
+  if (pendingView) { map!.setView([pendingView.lat, pendingView.lng], pendingView.zoom); pendingView = null; }
 
   if (!layersInitialized) {
     layersInitialized = true;

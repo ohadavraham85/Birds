@@ -23,12 +23,9 @@ final class WidgetStore {
 
     private WidgetStore() {}
 
-    private static final String MAP_IMAGE = "widget_map.jpg";
-
-    static void save(Context c, String snapshot, String birdImageB64, String mapImageB64) throws IOException {
+    static void save(Context c, String snapshot, String birdImageB64) throws IOException {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, snapshot).apply();
         saveImage(c, IMAGE, birdImageB64);
-        saveImage(c, MAP_IMAGE, mapImageB64);
     }
 
     /** null = unchanged, "" = remove. */
@@ -46,16 +43,6 @@ final class WidgetStore {
             out.write(bytes);
         }
         if (!tmp.renameTo(file)) throw new IOException("rename failed");
-    }
-
-    /** The map picture, in a compact pixel format (a widget's pictures
-     * travel to the home screen in one limited-size message). */
-    static Bitmap mapImage(Context c) {
-        File file = new File(c.getFilesDir(), MAP_IMAGE);
-        if (!file.exists()) return null;
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inPreferredConfig = Bitmap.Config.RGB_565;
-        return BitmapFactory.decodeFile(file.getAbsolutePath(), o);
     }
 
     /** null until the app has run once. */

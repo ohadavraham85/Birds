@@ -90,14 +90,14 @@ export function renderTrackPreview(segments: TrackSegment[], reportPins: TrackRe
  * tiles can't be fetched — offline, blocked, or a slow connection — so PDF
  * export never fails outright over this. */
 
-export const TILE_SIZE = 256;
+const TILE_SIZE = 256;
 const SAT_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const SAT_WIDTH = 640;
 const SAT_HEIGHT = 360;
 const SAT_PAD = 24;
 const TILE_FETCH_TIMEOUT_MS = 5000;
 
-export function mercatorWorldPx(lat: number, lng: number, zoom: number): [number, number] {
+function mercatorWorldPx(lat: number, lng: number, zoom: number): [number, number] {
   const scale = TILE_SIZE * 2 ** zoom;
   const sinLat = Math.sin((lat * Math.PI) / 180);
   const x = ((lng + 180) / 360) * scale;

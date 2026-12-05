@@ -13,5 +13,5 @@
     <string name="widget_species_list_label">רשימת המינים</string>
     <string name="widget_species_list_desc">המינים שראיתם, מהאחרון שנצפה, ואחריהם שאר הרשימה</string>
     <string name="widget_map_label">מפה</string>
-    <string name="widget_map_desc">מפת האזור של התצפית הפתוחה או האחרונה, עם כפתור להוספת מיקום</string>
+    <string name="widget_map_desc">כל ישראל עם המקומות שצפיתם בהם; חיצים וזום להזזה, וכפתור להוספת מיקום</string>
 </resources>

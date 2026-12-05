@@ -13,14 +13,13 @@ import { getImageObjectUrl } from './media';
 import { getSpeciesDetail } from './species-details-cache';
 import { computeSpeciesSets, loadSpeciesStatsInput, pickBirdOfDay } from './species-stats';
 import { currentPalette } from './theme';
-import { renderWidgetMap, nearbyPins, type WidgetMapPin } from './widget-map';
 import { getSetting, onDataChanged } from '../db/repository';
 import type { Observation, ObservationImage } from '../types';
 
 type BirdPhoto = { img: ObservationImage; obsId: string };
 
 interface BirdsWidgetsPlugin {
-  update(options: { snapshot: string; birdImage?: string; mapImage?: string }): Promise<void>;
+  update(options: { snapshot: string; birdImage?: string }): Promise<void>;
   providers(): Promise<{ known: WidgetKind[]; placed: Record<WidgetKind, number>; canPin: boolean }>;
   pin(options: { kind: WidgetKind }): Promise<{ ok: boolean }>;
 }
@@ -51,8 +50,10 @@ export interface WidgetSnapshot {
    * rest of the list. */
   speciesList: { name: string; en: string; badge: string; seen: boolean }[];
   speciesCount: string;
-  /** "מפה" — the caption under the map picture. */
-  map: { caption: string };
+  /** "מפה" — drawn by the widget itself (MapRenderer.java), so it can be
+   * moved and zoomed with the app closed: every place observed and every
+   * saved place, the open (or latest) observation highlighted. */
+  map: { caption: string; satellite: boolean; focus: [number, number] | null; pins: [number, number, 'obs' | 'place'][] };
   /** "דשבורד" — six number tiles and a line under them. */
   dashboard: { title: string; tiles: { value: string; label: string }[]; footer: string };
   updated: string;
@@ -136,7 +137,7 @@ function dashboardFor(observations: Observation[], liferCount: number, seenCount
   };
 }
 
-export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot; birdPhoto: BirdPhoto | null; mapPins: WidgetMapPin[] }> {
+export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot; birdPhoto: BirdPhoto | null }> {
   const input = await loadSpeciesStatsInput();
   const sets = computeSpeciesSets(input);
   const seen = sightings(input.observations);
@@ -174,32 +175,30 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
     speciesList: speciesListFor(sets.all, seen),
     speciesCount: `${sets.seen.length} מתוך ${sets.all.length}`,
     dashboard: dashboardFor(input.observations, sets.lifers.length, sets.seen.length),
-    map: { caption: '' },
+    map: { caption: '', satellite: await getSetting<boolean>('mapLayerSatellite', true), focus: null, pins: [] },
     updated: `עודכן ${time(new Date().toISOString())}`,
     theme: (({ card, text, accent, accent2, dark }) => ({ card, text, accent, accent2, dark }))(currentPalette()),
   };
-  // the map: the open observation (else the latest one placed), places seen
-  // nearby and saved places
+  // the map: every place observed and every saved place (deduplicated)
   const pointOf = (o: Observation): { lat: number; lng: number } | null =>
     o.lat != null && o.lng != null && (o.lat !== 0 || o.lng !== 0) ? { lat: o.lat, lng: o.lng } : input.locationPoints.get(o.locationName) ?? null;
   const placed = [...input.observations].filter((o) => pointOf(o)).sort((a, b) => (a.dateTime < b.dateTime ? 1 : -1));
   const focusObs = (active && pointOf(active) ? active : null) ?? placed[0] ?? null;
-  const mapPins: WidgetMapPin[] = [];
+  const seenAt = new Set<string>();
+  const addPin = (p: { lat: number; lng: number }, kind: 'obs' | 'place'): void => {
+    const key = `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
+    if (seenAt.has(key) || snapshot.map.pins.length >= 3000) return;
+    seenAt.add(key);
+    snapshot.map.pins.push([+p.lat.toFixed(5), +p.lng.toFixed(5), kind]);
+  };
+  for (const o of placed) addPin(pointOf(o)!, 'obs');
+  for (const p of input.locationPoints.values()) addPin(p, 'place');
   if (focusObs) {
-    mapPins.push({ ...pointOf(focusObs)!, kind: 'focus' });
-    const seenAt = new Set<string>();
-    for (const o of placed) {
-      if (o === focusObs) continue;
-      const p = pointOf(o)!;
-      const key = `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
-      if (!seenAt.has(key)) { seenAt.add(key); mapPins.push({ ...p, kind: 'obs' }); }
-    }
-    for (const p of input.locationPoints.values()) mapPins.push({ ...p, kind: 'place' });
-    const near = nearbyPins(mapPins);
-    const places = near.filter((p) => p.kind !== 'place').length;
-    snapshot.map.caption = `${focusObs === active ? 'תצפית פעילה' : 'אחרונה'}: ${focusObs.locationName || 'ללא שם'}${focusObs === active ? '' : ` · ${whenLabel(focusObs.dateTime)}`}${places > 1 ? ` · ${places} מקומות באזור` : ''}`;
+    const f = pointOf(focusObs)!;
+    snapshot.map.focus = [+f.lat.toFixed(5), +f.lng.toFixed(5)];
+    snapshot.map.caption = `${focusObs === active ? 'תצפית פעילה' : 'אחרונה'}: ${focusObs.locationName || 'ללא שם'}${focusObs === active ? '' : ` · ${whenLabel(focusObs.dateTime)}`}`;
   }
-  return { snapshot, birdPhoto, mapPins };
+  return { snapshot, birdPhoto };
 }
 
 /** A small square JPEG (base64, no prefix) of the photo, for the widget. */
@@ -215,18 +214,9 @@ async function thumbnailBase64(img: ObservationImage, obsId: string, size = 320)
 }
 
 let lastBirdKey = '';
-let lastMapKey = '';
 
 async function push(): Promise<void> {
-  const { snapshot, birdPhoto, mapPins } = await buildWidgetSnapshot();
-  // The map needs tiles from the internet — redraw it only when its pins,
-  // colors or map style changed (and keep the old picture when offline).
-  const mapKey = JSON.stringify([nearbyPins(mapPins).map((p) => [p.lat.toFixed(4), p.lng.toFixed(4), p.kind]), snapshot.theme.accent, await getSetting('mapLayerSatellite', true)]);
-  let mapImage: string | undefined;
-  if (mapKey !== lastMapKey) {
-    mapImage = mapPins.length ? (await renderWidgetMap(mapPins, snapshot.theme.accent).catch(() => null)) ?? undefined : '';
-    if (mapImage !== undefined) lastMapKey = mapKey;
-  }
+  const { snapshot, birdPhoto } = await buildWidgetSnapshot();
   // The picture changes once a day at most — don't re-encode it every time.
   const birdKey = birdPhoto ? `${snapshot.bird?.name}|${birdPhoto.img.localId}` : '';
   let birdImage: string | undefined;
@@ -234,7 +224,7 @@ async function push(): Promise<void> {
     birdImage = birdPhoto ? await thumbnailBase64(birdPhoto.img, birdPhoto.obsId).catch(() => undefined) : '';
     lastBirdKey = birdKey;
   }
-  await BirdsWidgets.update({ snapshot: JSON.stringify(snapshot), ...(birdImage !== undefined ? { birdImage } : {}), ...(mapImage !== undefined ? { mapImage } : {}) });
+  await BirdsWidgets.update({ snapshot: JSON.stringify(snapshot), ...(birdImage !== undefined ? { birdImage } : {}) });
 }
 
 /** Keeps the widgets current while the app runs: on start, after every data

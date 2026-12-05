@@ -4,8 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_dark"
-    android:clipToOutline="true"
-    android:layoutDirection="rtl">
+    android:clipToOutline="true">
 
     <ImageView
         android:id="@+id/widget_bg"
@@ -38,24 +37,25 @@
         android:background="@drawable/widget_caption_bg"
         android:ellipsize="end"
         android:maxLines="1"
-        android:paddingStart="12dp"
+        android:paddingStart="56dp"
         android:paddingTop="18dp"
-        android:paddingEnd="12dp"
+        android:paddingEnd="56dp"
         android:paddingBottom="10dp"
         android:shadowColor="#99000000"
         android:shadowRadius="3"
+        android:gravity="center"
         android:text="@string/widget_map_label"
         android:textColor="#FFFFFF"
         android:textDirection="rtl"
-        android:textSize="13sp"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
     <FrameLayout
         android:id="@+id/w_add"
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
-        android:layout_gravity="top|end"
-        android:layout_margin="10dp">
+        android:layout_height="34dp"
+        android:layout_gravity="top|right"
+        android:layout_margin="8dp">
 
         <ImageView
             android:id="@+id/w_add_bg"
@@ -68,11 +68,119 @@
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="+ מיקום"
             android:textColor="#FFFFFF"
             android:textSize="13sp"
             android:textStyle="bold" />
     </FrameLayout>
+
+    <!-- zoom and "all of Israel" -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|left"
+        android:layout_margin="8dp"
+        android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/w_in"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_round_btn"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="+"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/w_out"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_round_btn"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="−"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        android:layout_marginStart="6dp" />
+
+    <TextView
+        android:id="@+id/w_home"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_round_btn"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="⌂"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        android:layout_marginStart="6dp" />
+    </LinearLayout>
+
+    <!-- moving around -->
+    <TextView
+        android:id="@+id/w_n"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="top|center_horizontal"
+        android:background="@drawable/widget_round_btn"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="▲"
+        android:textColor="#FFFFFF"
+        
+        android:textStyle="bold"
+        android:layout_marginTop="8dp"
+        android:textSize="13sp" />
+    <TextView
+        android:id="@+id/w_s"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:background="@drawable/widget_round_btn"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="▼"
+        android:textColor="#FFFFFF"
+        
+        android:textStyle="bold"
+        android:layout_marginBottom="6dp"
+        android:textSize="13sp" />
+    <TextView
+        android:id="@+id/w_w"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="left|center_vertical"
+        android:background="@drawable/widget_round_btn"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="◀"
+        android:textColor="#FFFFFF"
+        
+        android:textStyle="bold"
+        android:layout_marginLeft="8dp"
+        android:textSize="13sp" />
+    <TextView
+        android:id="@+id/w_e"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="right|center_vertical"
+        android:background="@drawable/widget_round_btn"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="▶"
+        android:textColor="#FFFFFF"
+        
+        android:textStyle="bold"
+        android:layout_marginRight="8dp"
+        android:textSize="13sp" />
 </FrameLayout>

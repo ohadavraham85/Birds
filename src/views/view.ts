@@ -13,6 +13,8 @@ export interface ViewParams {
   focusSearch?: boolean;
   lat?: number;
   lng?: number;
+  /** With lat/lng, opens the map tab there at this zoom (from the map widget). */
+  mapZoom?: number;
   locationName?: string;
   /** Pre-fills the date (YYYY-MM-DD) when opening a new observation, e.g. from the calendar. */
   date?: string;

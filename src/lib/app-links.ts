@@ -32,7 +32,13 @@ export function openAppLink(raw: string): void {
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
-    case 'map': navigate('map'); break;
+    case 'map': {
+      const lat = Number(url.searchParams.get('lat'));
+      const lng = Number(url.searchParams.get('lng'));
+      const z = Number(url.searchParams.get('z'));
+      navigate('map', lat && lng && z ? { lat, lng, mapZoom: z } : undefined);
+      break;
+    }
     // the map widget's "+ מיקום"
     case 'add-location': navigate('map'); openAddLocation(); break;
     // buttons of the open observation's notification (lib/active-tracking.ts)
