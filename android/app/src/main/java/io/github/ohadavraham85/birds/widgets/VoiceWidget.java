@@ -19,7 +19,7 @@ public class VoiceWidget extends BaseWidget {
         v.setOnClickPendingIntent(R.id.w_main, link(c, "assistant?listen=1"));
         JSONObject a = snap != null ? snap.optJSONObject("active") : null;
         v.setTextViewText(R.id.w_sub, a != null
-            ? "פעילה: " + a.optString("title") + " · לחצו ואמרו מה ראיתם"
-            : "לחצו ואמרו למשל: \"תפתח תצפית בעמק החולה\"");
+            ? "· " + a.optString("title") + " · לחצו ואמרו מה ראיתם"
+            : "· לחצו ודברו");
     }
 }

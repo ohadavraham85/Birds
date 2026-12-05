@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 75, date: '2026-12-05',
+    title: 'ווידג\'ט העוזר הקולי כפס דק',
+    items: [
+      'ווידג\'ט העוזר הקולי הוא פס דק אחד לרוחב המסך, כמו שורת חיפוש, ואי אפשר להגדיל אותו לגובה רב. אפשר לקצר אותו לרוחב.',
+    ],
+  },
+  {
     id: 74, date: '2026-12-05',
     title: 'ווידג\'ט עוזר קולי',
     items: [
