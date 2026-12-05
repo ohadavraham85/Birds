@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         // The app's own plugin must be registered before the bridge starts.
         registerPlugin(BirdsWidgetsPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
+        registerPlugin(VoicePopupPlugin.class);
         registerPlugin(BirdsTrackerPlugin.class);
         super.onCreate(savedInstanceState);
     }

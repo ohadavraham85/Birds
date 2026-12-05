@@ -14,6 +14,7 @@
  * @capacitor-community/speech-recognition plugin — same handlers either way. */
 
 import { SpeechRecognition as NativeSpeech } from '@capacitor-community/speech-recognition';
+import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './native';
 
 interface SpeechRecognitionResultLike {
@@ -60,14 +61,43 @@ const NATIVE_ERRORS: Record<string, string> = {
   'Speech recognition service is not available.': 'אין בטלפון שירות זיהוי דיבור (Google) — אפשר להתקין את אפליקציית Google',
 };
 
-/** Android's recognizer stops by itself after a pause and hands back the
- * whole phrase at once (no interim text). For `continuous` it simply starts
- * again until stopDictation(), like the browser's continuous mode. */
+/** The phone's own voice window (Google's "speak now"), when there is one:
+ * the most dependable recognizer on any phone — the in-app one (no window)
+ * fails on some phones' speech services. It ends by itself after a pause and
+ * hands back the whole phrase; the in-app one is only the fallback. */
+let popupMissing = false;
+
+/** android/…/VoicePopupPlugin.java */
+const VoicePopup = registerPlugin<{ listen(o: { language: string; prompt?: string }): Promise<{ text: string; canceled?: boolean }> }>('VoicePopup');
+
+async function listenOnce(): Promise<string> {
+  const r = await NativeSpeech.start({ language: 'he-IL', maxResults: 1, partialResults: false, popup: false });
+  return (r.matches?.[0] || '').trim();
+}
+
 async function startNative(handlers: DictationHandlers, continuous: boolean): Promise<void> {
   const session = { stopped: false };
   nativeSession = session;
   const end = (): void => { if (nativeSession === session) nativeSession = null; handlers.onEnd(); };
   try {
+    if (!popupMissing) {
+      try {
+        // continuous: the window opens again after each sentence, until it's
+        // closed (or left silent) or stopDictation()
+        do {
+          handlers.onInterim('');
+          const r = await VoicePopup.listen({ language: 'he-IL', prompt: continuous ? 'דברו עכשיו · סגירת החלון מסיימת' : 'דברו עכשיו' });
+          const text = r.text.trim();
+          if (!text) break;
+          handlers.onFinal(text);
+        } while (continuous && !session.stopped);
+        end();
+        return;
+      } catch {
+        // no voice window on this phone — the in-app way from now on
+        popupMissing = true;
+      }
+    }
     let perm = await NativeSpeech.checkPermissions();
     if (perm.speechRecognition !== 'granted') perm = await NativeSpeech.requestPermissions();
     if (perm.speechRecognition !== 'granted') throw new Error('Missing permission');
@@ -76,8 +106,7 @@ async function startNative(handlers: DictationHandlers, continuous: boolean): Pr
       handlers.onInterim('');
       let text = '';
       try {
-        const r = await NativeSpeech.start({ language: 'he-IL', maxResults: 1, partialResults: false, popup: false });
-        text = (r.matches?.[0] || '').trim();
+        text = await listenOnce();
       } catch (err) {
         const msg = (err as Error).message || '';
         // Silence in the middle of a continuous dictation just ends it.
