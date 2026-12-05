@@ -99,6 +99,10 @@ export interface SpeciesRow {
    * by clicking the badge in the "מינים" tab, or via Settings. Absent means
    * auto-derive from the observation count instead. */
   manualTag?: SpeciesTag;
+  /** "מין מטרה" — a mark of its own, alongside the status (a species can be
+   * both seen and a target). Older data marked targets with
+   * manualTag 'target' instead; that still counts (isTargetSpecies). */
+  target?: boolean;
   /** The `ObservationImage.localId`/`MediaRecord.id` of the photo hand-picked
    * to represent this species on its closed card/tile — set by clicking a
    * photo's star in the species detail gallery. Absent means auto-pick the

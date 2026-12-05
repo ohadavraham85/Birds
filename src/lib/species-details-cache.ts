@@ -24,6 +24,15 @@ export function getSpeciesDetail(name: string): SpeciesDetail {
   };
 }
 
+/** Marked "מין מטרה" (seen or not). */
+export function isTargetSpecies(name: string): boolean {
+  return isTargetRow(cache.get(name));
+}
+
+export function isTargetRow(row: { target?: boolean; manualTag?: SpeciesTag } | undefined): boolean {
+  return row?.target ?? row?.manualTag === 'target';
+}
+
 export function getManualSpeciesTag(name: string): SpeciesTag | undefined {
   return cache.get(name)?.manualTag;
 }
@@ -31,8 +40,11 @@ export function getManualSpeciesTag(name: string): SpeciesTag | undefined {
 /** A species' birding status, as its badge in the species tab shows it: the
  * manual choice if one was set, otherwise from how many observations it has
  * — 0 → not seen, exactly 1 → lifer, 2+ → seen. */
+/** The status (נצפה / לייפר / לא נצפה). "מין מטרה" is no longer a status
+ * but a mark of its own (isTargetSpecies), so an old 'target' override
+ * falls back to the automatic status. */
 export function speciesStatusTag(observationCount: number, manual?: SpeciesTag): SpeciesTag {
-  if (manual) return manual;
+  if (manual && manual !== 'target') return manual;
   if (observationCount === 0) return 'unseen';
   if (observationCount === 1) return 'lifer';
   return 'seen';

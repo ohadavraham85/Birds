@@ -7,7 +7,7 @@
  * באותו מצב סינון/גרפים וגלילה שהיו כשיצאת ממנו (למשל אחרי לחיצה על גרף). */
 
 import { listObservations, listSpeciesRows, listAllMedia, listLocationRows, getSetting, setSetting } from '../db/repository';
-import { getSpeciesDetail } from '../lib/species-details-cache';
+import { getSpeciesDetail, isTargetRow } from '../lib/species-details-cache';
 import { speciesNames, speciesLabel, entriesOf, entryImages } from '../lib/observation';
 import { getImageObjectUrl } from '../lib/media';
 import { escapeHtml } from '../lib/markdown';
@@ -40,6 +40,8 @@ let allObservations: Observation[] = [];
 let speciesMasterList: string[] = [];
 /** Status badges set by hand in the species tab (SpeciesRow.manualTag). */
 let manualTags = new Map<string, SpeciesTag>();
+/** Marked "מין מטרה" (SpeciesRow.target). */
+let targets = new Set<string>();
 /** Saved places' points, for an observation that has no point of its own. */
 let locationPoints = new Map<string, { lat: number; lng: number }>();
 /** Gallery photos tagged with a species directly (no observation link) —
@@ -68,6 +70,7 @@ export async function activate(): Promise<void> {
   const speciesRows = await listSpeciesRows();
   speciesMasterList = speciesRows.map((r) => r.name);
   manualTags = new Map(speciesRows.flatMap((r) => (r.manualTag ? [[r.name, r.manualTag] as const] : [])));
+  targets = new Set(speciesRows.filter(isTargetRow).map((r) => r.name));
   locationPoints = new Map((await listLocationRows()).flatMap((l) =>
     (l.lat != null && l.lng != null ? [[l.name, { lat: l.lat, lng: l.lng }] as const] : [])));
   goalsSettings = await getSetting<GoalsSettings>('birdingGoals', DEFAULT_GOALS_SETTINGS);
@@ -277,7 +280,7 @@ function whereObserved(o: Observation): 'israel' | 'abroad' | 'unknown' {
 }
 
 function speciesSets(): Record<SpeciesSetKey, string[]> {
-  return computeSpeciesSets({ observations: allObservations, speciesList: speciesMasterList, manualTags, locationPoints });
+  return computeSpeciesSets({ observations: allObservations, speciesList: speciesMasterList, manualTags, targets, locationPoints });
 }
 
 function mySpeciesHtml(): string {

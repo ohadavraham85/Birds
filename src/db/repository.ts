@@ -286,7 +286,7 @@ export async function setSpeciesDescription(name: string, description: string): 
  * to its default (bundled data, or auto-derived from observation count). */
 export async function updateSpeciesDetails(
   name: string,
-  fields: { en?: string; sci?: string; family?: string; manualTag?: SpeciesTag | ''; coverPhotoId?: string | '' },
+  fields: { en?: string; sci?: string; family?: string; manualTag?: SpeciesTag | ''; coverPhotoId?: string | ''; target?: boolean },
 ): Promise<void> {
   const row = await db.species.get(name);
   if (!row) return;
@@ -295,6 +295,10 @@ export async function updateSpeciesDetails(
   if (fields.family !== undefined) row.familyOverride = fields.family || undefined;
   if (fields.manualTag !== undefined) row.manualTag = fields.manualTag || undefined;
   if (fields.coverPhotoId !== undefined) row.coverPhotoId = fields.coverPhotoId || undefined;
+  if (fields.target !== undefined) {
+    row.target = fields.target;
+    if (row.manualTag === 'target') row.manualTag = undefined; // the old way of marking it
+  }
   row.updatedAt = now();
   await db.species.put(row);
   emitChange();

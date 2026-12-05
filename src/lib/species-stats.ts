@@ -3,7 +3,7 @@
  * (lib/widgets.ts) so both always show the same figures. */
 
 import { listObservations, listSpeciesRows, listLocationRows } from '../db/repository';
-import { speciesStatusTag } from './species-details-cache';
+import { speciesStatusTag, isTargetRow } from './species-details-cache';
 import { speciesNames } from './observation';
 import { isInIsrael } from './israel';
 import type { Observation, SpeciesTag } from '../types';
@@ -16,6 +16,8 @@ export interface SpeciesStatsInput {
   speciesList: string[];
   /** Status badges set by hand in the species tab (SpeciesRow.manualTag). */
   manualTags: Map<string, SpeciesTag>;
+  /** Marked "מין מטרה" (alongside their status). */
+  targets: Set<string>;
   /** Saved places' points, for an observation that has no point of its own. */
   locationPoints: Map<string, { lat: number; lng: number }>;
 }
@@ -26,6 +28,7 @@ export async function loadSpeciesStatsInput(): Promise<SpeciesStatsInput> {
     observations,
     speciesList: speciesRows.map((r) => r.name),
     manualTags: new Map(speciesRows.flatMap((r) => (r.manualTag ? [[r.name, r.manualTag] as const] : []))),
+    targets: new Set(speciesRows.filter(isTargetRow).map((r) => r.name)),
     locationPoints: new Map(locations.flatMap((l) => (l.lat != null && l.lng != null ? [[l.name, { lat: l.lat, lng: l.lng }] as const] : []))),
   };
 }
@@ -62,7 +65,7 @@ export function computeSpeciesSets(input: SpeciesStatsInput): Record<SpeciesSetK
   return {
     all: input.speciesList,
     seen: [...counts.keys()],
-    target: withStatus('target'),
+    target: known.filter((name) => input.targets.has(name)),
     lifers: withStatus('lifer'),
     foreign: [...abroad].filter((name) => !inIsrael.has(name)),
   };

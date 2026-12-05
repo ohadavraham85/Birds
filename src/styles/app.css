@@ -1714,6 +1714,8 @@ a.media-link-icon:hover { color: var(--accent-700); }
 .sp-tagbadge-unseen { background: var(--line); color: var(--ink-soft); }
 .sp-tagbadge-target { background: var(--danger-soft); color: var(--danger); }
 .sp-tagbadge-lifer { background: var(--accent-50); color: #f5a623; }
+.sp-tagbadge + .sp-tagbadge { margin-inline-start: 4px; }
+.sp-target-toggle.on { border-color: var(--danger); }
 
 .sp-tile {
   position: relative;

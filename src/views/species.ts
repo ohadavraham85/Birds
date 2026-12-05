@@ -5,7 +5,7 @@
 import { Keyboard } from '@capacitor/keyboard';
 import { isNativeApp } from '../lib/native';
 import { listSpeciesRows, addSpecies, setSpeciesDescription, updateSpeciesDetails, listObservations, listAllMedia, saveMedia, findMediaByHash, getMedia, deleteMediaAndUnlink, removeBrokenObservationImage } from '../db/repository';
-import { getSpeciesDetail, getManualSpeciesTag, getCoverPhotoId, speciesStatusTag } from '../lib/species-details-cache';
+import { getSpeciesDetail, getManualSpeciesTag, getCoverPhotoId, speciesStatusTag, isTargetSpecies } from '../lib/species-details-cache';
 import { toast, showImageModal, fmtDateTime, showModal, confirmDialog } from '../lib/ui';
 import { escapeHtml } from '../lib/markdown';
 import { speciesNames, entriesOf, entryImages } from '../lib/observation';
@@ -22,7 +22,7 @@ import { generalGroupOf, generalGroupRank } from '../data/species-groups';
 import { navigate } from '../main';
 import type { ViewParams } from './view';
 import type { SpeciesDetail, ObservationImage, SpeciesTag } from '../types';
-import { SPECIES_TAGS, SPECIES_TAG_LABELS } from '../types';
+import { SPECIES_TAG_LABELS } from '../types';
 
 /** Corner badge shown on a species card/tile for its birding-status (see
  * SpeciesTag) — click it to set the status directly (any of the 4 states),
@@ -40,8 +40,15 @@ function speciesTag(name: string): SpeciesTag {
 function speciesTagBadgeHtml(name: string): string {
   const tag = speciesTag(name);
   const label = SPECIES_TAG_LABELS[tag];
-  return `<button type="button" class="sp-tagbadge sp-tagbadge-${tag}" data-name="${escapeHtml(name)}" title="לחיצה לשינוי הסיווג — ${label}">${icon(SPECIES_TAG_ICONS[tag])} ${label}</button>`;
+  const status = `<button type="button" class="sp-tagbadge sp-tagbadge-${tag}" data-name="${escapeHtml(name)}" title="לחיצה לשינוי הסיווג — ${label}">${icon(SPECIES_TAG_ICONS[tag])} ${label}</button>`;
+  // "מין מטרה" is a mark of its own, next to the status
+  return isTargetSpecies(name)
+    ? `${status}<button type="button" class="sp-tagbadge sp-tagbadge-target" data-name="${escapeHtml(name)}" title="לחיצה לשינוי הסיווג">${icon('target')} ${SPECIES_TAG_LABELS.target}</button>`
+    : status;
 }
+
+/** The statuses (the target mark is separate). */
+const STATUS_TAGS: SpeciesTag[] = ['seen', 'lifer', 'unseen'];
 
 type SortMode = 'general' | 'family' | 'alpha' | 'recent' | 'seen' | 'tag' | 'count' | 'details';
 type SortDir = 'asc' | 'desc';
@@ -673,28 +680,47 @@ function onListClick(e: Event): void {
  * card/tile, in addition to the same field's editor in Settings. */
 function openSpeciesTagPicker(name: string): void {
   const current = getManualSpeciesTag(name);
+  const manual = current && current !== 'target' ? current : '';
+  const target = isTargetSpecies(name);
   const wrap = document.createElement('div');
   wrap.className = 'gallery-assoc-modal';
   wrap.innerHTML = `
     <h3>סיווג "${escapeHtml(name)}"</h3>
+    <button type="button" class="map-sheet-item sp-target-toggle${target ? ' on' : ''}" data-target-toggle>
+      <span class="map-sheet-item-species">${icon('target')} מין מטרה</span>
+      <span class="map-sheet-item-date">${target ? `${icon('check')} מסומן — לחיצה מבטלת` : 'לא מסומן — לחיצה מסמנת'}</span>
+    </button>
+    <p class="hint" style="margin:6px 0 10px">אפשר לסמן מין מטרה גם אחרי שכבר צפיתם בו. הסימון נשמר לצד הסטטוס.</p>
+    <h4 style="margin:0 0 6px">סטטוס</h4>
     <div class="gallery-assoc-list">
       <button type="button" class="map-sheet-item" data-tag="">
         <span class="map-sheet-item-species">אוטומטי (לפי מספר תצפיות)</span>
+        ${!manual ? `<span class="map-sheet-item-date">${icon('check')} נבחר</span>` : ''}
       </button>
-      ${SPECIES_TAGS.map((tag) => `
+      ${STATUS_TAGS.map((tag) => `
         <button type="button" class="map-sheet-item" data-tag="${tag}">
           <span class="map-sheet-item-species">${icon(SPECIES_TAG_ICONS[tag])} ${SPECIES_TAG_LABELS[tag]}</span>
-          ${current === tag ? `<span class="map-sheet-item-date">${icon('check')} נבחר</span>` : ''}
+          ${manual === tag ? `<span class="map-sheet-item-date">${icon('check')} נבחר</span>` : ''}
         </button>`).join('')}
     </div>
   `;
   const closeModal = showModal(wrap);
+  wrap.querySelector('[data-target-toggle]')!.addEventListener('click', () => {
+    closeModal();
+    void doSetSpeciesTarget(name, !target);
+  });
   wrap.querySelectorAll<HTMLElement>('[data-tag]').forEach((btn) => {
     btn.addEventListener('click', () => {
       closeModal();
       void doSetSpeciesTag(name, (btn.dataset.tag || '') as SpeciesTag | '');
     });
   });
+}
+
+async function doSetSpeciesTarget(name: string, on: boolean): Promise<void> {
+  await updateSpeciesDetails(name, { target: on });
+  toast(on ? `"${name}" סומן כמין מטרה` : `"${name}" כבר לא מין מטרה`);
+  await activate();
 }
 
 async function doSetSpeciesTag(name: string, tag: SpeciesTag | ''): Promise<void> {

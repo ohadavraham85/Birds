@@ -60,7 +60,8 @@ public class ListWidgetService extends RemoteViewsService {
                     r.sub = s.optString("en"); // English name under the Hebrew one
                     r.extra = s.optString("badge");
                     r.dim = !s.optBoolean("seen");
-                    r.status = s.optString("status");
+                    // a target species shows in the target color, whatever its status
+                    r.status = s.optBoolean("target") ? "target" : s.optString("status");
                     r.statusLabel = s.optString("statusLabel");
                     r.link = "birds://species?name=" + BaseWidget.enc(r.title);
                     rows.add(r);

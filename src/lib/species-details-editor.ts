@@ -5,7 +5,7 @@
  * and from each card in the "מינים" tab. */
 
 import { listSpeciesRows, updateSpeciesDetails } from '../db/repository';
-import { getSpeciesDetail, listKnownFamilies, refreshSpeciesDetailsCache } from './species-details-cache';
+import { getSpeciesDetail, listKnownFamilies, refreshSpeciesDetailsCache, isTargetRow } from './species-details-cache';
 import { generalGroupOf } from '../data/species-groups';
 import { escapeHtml } from './markdown';
 import { qs } from './dom';
@@ -15,7 +15,9 @@ import { SPECIES_TAGS, SPECIES_TAG_LABELS, type SpeciesTag } from '../types';
 export async function openSpeciesDetailsEditor(name: string, onSaved?: () => void): Promise<void> {
   const d = getSpeciesDetail(name);
   const rows = await listSpeciesRows();
-  const currentTag = rows.find((r) => r.name === name)?.manualTag || '';
+  const row = rows.find((r) => r.name === name);
+  const currentTag = row?.manualTag && row.manualTag !== 'target' ? row.manualTag : '';
+  const target = isTargetRow(row);
   const families = listKnownFamilies();
   const groupHint = (family: string): string => (family ? `קבוצה כללית: ${generalGroupOf(family)}` : '');
 
@@ -44,9 +46,13 @@ export async function openSpeciesDetailsEditor(name: string, onSaved?: () => voi
         <label for="spd-tag">סיווג</label>
         <select id="spd-tag">
           <option value=""${!currentTag ? ' selected' : ''}>אוטומטי (לפי מספר תצפיות)</option>
-          ${SPECIES_TAGS.map((tag) => `<option value="${tag}"${currentTag === tag ? ' selected' : ''}>${SPECIES_TAG_LABELS[tag]}</option>`).join('')}
+          ${SPECIES_TAGS.filter((tag) => tag !== 'target').map((tag) => `<option value="${tag}"${currentTag === tag ? ' selected' : ''}>${SPECIES_TAG_LABELS[tag]}</option>`).join('')}
         </select>
       </div>
+      <label class="notif-toggle-row">
+        <span>מין מטרה (גם אם כבר נצפה)</span>
+        <input type="checkbox" id="spd-target"${target ? ' checked' : ''}>
+      </label>
       <p class="hint" style="margin-top:0">אוטומטי: 0 תצפיות → ${SPECIES_TAG_LABELS.unseen}, תצפית אחת → ${SPECIES_TAG_LABELS.lifer}, יותר → ${SPECIES_TAG_LABELS.seen}. סיווג ידני גובר על החישוב האוטומטי — ניתן גם לשנות אותו בלחיצה על התגית ברשימת המינים.</p>
       <div class="modal-actions">
         <button class="btn btn-primary" id="spd-save">שמירה</button>
@@ -65,7 +71,8 @@ export async function openSpeciesDetailsEditor(name: string, onSaved?: () => voi
       const sci = qs<HTMLInputElement>(backdrop, '#spd-sci').value.trim();
       const family = familySel.value;
       const manualTag = qs<HTMLSelectElement>(backdrop, '#spd-tag').value as SpeciesTag | '';
-      await updateSpeciesDetails(name, { en, sci, family, manualTag });
+      const isTarget = qs<HTMLInputElement>(backdrop, '#spd-target').checked;
+      await updateSpeciesDetails(name, { en, sci, family, manualTag, target: isTarget });
       await refreshSpeciesDetailsCache();
       close();
       toast(`פרטי "${name}" עודכנו`);

@@ -35,7 +35,8 @@ public class SpeciesListWidget extends BaseWidget {
     static boolean matches(String filter, JSONObject s) {
         switch (filter) {
             case "seen": return s.optBoolean("seen");
-            case "lifer": case "target": case "unseen": return filter.equals(s.optString("status"));
+            case "target": return s.optBoolean("target");
+            case "lifer": case "unseen": return filter.equals(s.optString("status"));
             default: return true;
         }
     }
