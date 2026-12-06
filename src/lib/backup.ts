@@ -5,7 +5,7 @@
 
 import {
   listObservationsRaw, listSpecies, listLocationRows, listTagRows, listObserverRows,
-  listAllMedia, listTracksRaw, listSeriesRows, listEquipmentRaw, listObservations,
+  listAllMedia, listTracksRaw, listSeriesRows, listEquipmentRaw, listWaypointsRaw, listObservations,
 } from '../db/repository';
 import { getSpeciesDetail } from './species-details-cache';
 import { entriesOf, entryImages } from './observation';
@@ -42,13 +42,13 @@ export interface BackupResult {
  * its bytes — small enough for the phone's share sheet (which refuses
  * hundreds of MB); photos then reload from the cloud after a restore. */
 export async function buildFullBackup({ withPhotos = true } = {}): Promise<BackupResult> {
-  const [observations, species, locations, tags, observers, tracks, series, equipment] = await Promise.all([
+  const [observations, species, locations, tags, observers, tracks, series, equipment, waypoints] = await Promise.all([
     listObservationsRaw(), listSpecies(), listLocationRows(), listTagRows(), listObserverRows(),
-    listTracksRaw(), listSeriesRows(), listEquipmentRaw(),
+    listTracksRaw(), listSeriesRows(), listEquipmentRaw(), listWaypointsRaw(),
   ]);
   const meta = JSON.stringify({
     app: 'birds-journal', format: 4, exportedAt: new Date().toISOString(),
-    species, locations, tags, observers, observations, tracks, series, equipment,
+    species, locations, tags, observers, observations, tracks, series, equipment, waypoints,
   });
   const parts: Blob[] = [new Blob([meta.slice(0, -1), ',"media":['])];
   let photos = 0;

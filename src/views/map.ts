@@ -9,7 +9,8 @@
 
 import type { ViewParams } from './view';
 import L from '../lib/leaflet-setup';
-import { listObservations, listTracks, getSetting, setSetting, mediaForObservation } from '../db/repository';
+import { listObservations, listTracks, getSetting, setSetting, mediaForObservation, listWaypoints } from '../db/repository';
+import { waypointMarkerHtml, openWaypointEditor, openWaypointSheet } from '../lib/waypoints-ui';
 import { toast } from '../lib/ui';
 import { escapeHtml } from '../lib/markdown';
 import { speciesLabel, allImages } from '../lib/observation';
@@ -66,6 +67,15 @@ function thumbIcon(url: string): L.DivIcon {
     popupAnchor: [0, -24],
   });
 }
+
+/** "נקודת ציון לציפור" — a bird with a question mark (lib/waypoints-ui.ts). */
+const waypointIcon = L.divIcon({
+  className: 'bird-div-icon',
+  html: waypointMarkerHtml(),
+  iconSize: [32, 32],
+  iconAnchor: [16, 16],
+  tooltipAnchor: [0, -17],
+});
 
 /** First image found scanning history newest-first, together with the
  * observation it belongs to — so a location's marker shows its most
@@ -223,6 +233,7 @@ function openLocationSheet(label: string, history: Observation[], params: { lat:
     </div>
     <div class="map-sheet-list"></div>
     <button type="button" class="btn btn-primary btn-block map-sheet-add">${icon('plus')} הוספת תצפית כאן</button>
+    ${history.length ? '' : `<button type="button" class="btn btn-block map-sheet-waypoint"><span class="wp-btn-icon">${waypointMarkerHtml()}</span> נקודת ציון לציפור</button>`}
   `;
   backdrop.appendChild(sheet);
   document.getElementById('modal-root')!.appendChild(backdrop);
@@ -232,6 +243,11 @@ function openLocationSheet(label: string, history: Observation[], params: { lat:
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
   sheet.querySelector('.map-sheet-close')!.addEventListener('click', close);
   sheet.querySelector('.map-sheet-add')!.addEventListener('click', () => { close(); navigate('form', params); });
+  sheet.querySelector('.map-sheet-waypoint')?.addEventListener('click', () => {
+    close();
+    dropMarker?.remove();
+    void openWaypointEditor({ lat: params.lat, lng: params.lng });
+  });
 
   const list = sheet.querySelector<HTMLElement>('.map-sheet-list')!;
   if (!history.length) {
@@ -340,6 +356,14 @@ export async function activate(): Promise<void> {
         marker.bindPopup(buildPhotoPopup(url, first.locationName || 'מיקום ללא שם', speciesLabel(found.obs), () => { marker.closePopup(); openHistory(); }));
       });
     }
+  }
+
+  // "נקודות ציון לציפור"
+  for (const w of await listWaypoints()) {
+    const m = L.marker([w.lat, w.lng], { icon: waypointIcon });
+    m.bindTooltip(`${w.species}?`, { direction: 'top' });
+    m.on('click', () => openWaypointSheet(w));
+    m.addTo(markersLayer!);
   }
 
   tracksLayer!.clearLayers();

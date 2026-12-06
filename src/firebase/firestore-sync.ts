@@ -23,10 +23,11 @@ import {
   listTracksRaw, putTrackRaw, getTrack,
   listSeriesRows, putSeriesRaw, getSeriesRaw,
   listEquipmentRaw, putEquipmentRaw, getEquipmentRaw,
+  listWaypointsRaw, putWaypointRaw, getWaypointRaw,
   getMedia, listAllMedia, saveMedia, deleteMediaAndUnlink,
   type MutationEntity, type MutationOp,
 } from '../db/repository';
-import type { Observation, SpeciesRow, LocationRow, ProjectRow, TagRow, ObserverRow, StoredFile, ObservationTrack, MediaRecord, SeriesRow, EquipmentItem } from '../types';
+import type { Observation, SpeciesRow, LocationRow, ProjectRow, TagRow, ObserverRow, StoredFile, ObservationTrack, MediaRecord, SeriesRow, EquipmentItem, Waypoint } from '../types';
 
 const COLLECTION_BY_ENTITY: Record<MutationEntity, string> = {
   observation: 'observations',
@@ -40,6 +41,7 @@ const COLLECTION_BY_ENTITY: Record<MutationEntity, string> = {
   media: 'media',
   series: 'series',
   equipment: 'equipment',
+  waypoint: 'waypoints',
 };
 
 /** The `files` Firestore collection only ever holds this shape — the blob
@@ -136,12 +138,13 @@ let pendingTracks = false;
 let pendingMedia = false;
 let pendingSeries = false;
 let pendingEquipment = false;
+let pendingWaypoints = false;
 
 /** Recomputes the derived state from the last-known pending-writes flags and
  * live connectivity — called whenever either changes. */
 function recomputeStatus(): void {
   if (!activeCode) { setStatus({ state: 'disabled', pending: false }); return; }
-  const pending = pendingObs || pendingSpecies || pendingLocations || pendingProjects || pendingFiles || pendingTags || pendingObservers || pendingTracks || pendingMedia || pendingSeries || pendingEquipment;
+  const pending = pendingObs || pendingSpecies || pendingLocations || pendingProjects || pendingFiles || pendingTags || pendingObservers || pendingTracks || pendingMedia || pendingSeries || pendingEquipment || pendingWaypoints;
   if (!navigator.onLine) { setStatus({ state: 'offline', pending }); return; }
   setStatus({ state: pending ? 'syncing' : 'idle', pending, lastSync: pending ? status.lastSync : new Date().toISOString() });
 }
@@ -366,7 +369,7 @@ export function stopFirebaseSync(): void {
   stopMutationListener?.();
   stopMutationListener = null;
   activeCode = null;
-  pendingObs = pendingSpecies = pendingLocations = pendingProjects = pendingFiles = pendingTags = pendingObservers = pendingTracks = pendingMedia = pendingSeries = pendingEquipment = false;
+  pendingObs = pendingSpecies = pendingLocations = pendingProjects = pendingFiles = pendingTags = pendingObservers = pendingTracks = pendingMedia = pendingSeries = pendingEquipment = pendingWaypoints = false;
   setStatus({ state: 'disabled', pending: false, message: undefined });
 }
 
@@ -407,6 +410,7 @@ async function startFirebaseSync(code: string): Promise<void> {
         for (const ob of await listObserverRows()) await pushDoc('observers', ob.name, ob);
         for (const s of await listSeriesRows()) await pushDoc('series', s.id, s);
         for (const e of await listEquipmentRaw()) await pushDoc('equipment', e.id, e);
+        for (const w of await listWaypointsRaw()) await pushDoc('waypoints', w.id, w);
         // Photo upload (Storage) is best-effort and optional — a project that
         // hasn't enabled Storage yet (e.g. still on the free Spark plan) must
         // not lose text-data sync (Firestore) just because photos can't upload.
@@ -518,6 +522,14 @@ async function startFirebaseSync(code: string): Promise<void> {
     snap.docChanges().forEach((change) => {
       if (change.type === 'removed') return;
       void mergeRemoteEquipment(change.doc.data() as EquipmentItem);
+    });
+    recomputeStatus();
+  }, onSnapError));
+  unsubs.push(onSnapshot(collection(db, 'households', code, 'waypoints'), { includeMetadataChanges: true }, (snap: QuerySnapshot<DocumentData>) => {
+    pendingWaypoints = snap.metadata.hasPendingWrites;
+    snap.docChanges().forEach((change) => {
+      if (change.type === 'removed') return;
+      void mergeRemoteWaypoint(change.doc.data() as Waypoint);
     });
     recomputeStatus();
   }, onSnapError));
@@ -645,6 +657,12 @@ async function mergeRemoteSeries(remote: SeriesRow): Promise<void> {
   const local = await getSeriesRaw(remote.id);
   if (local && new Date(local.updatedAt) >= new Date(remote.updatedAt)) return;
   await withSuppressedPush(() => putSeriesRaw(remote));
+}
+
+async function mergeRemoteWaypoint(remote: Waypoint): Promise<void> {
+  const local = await getWaypointRaw(remote.id);
+  if (local && new Date(local.updatedAt) >= new Date(remote.updatedAt)) return;
+  await withSuppressedPush(() => putWaypointRaw(remote));
 }
 
 async function mergeRemoteEquipment(remote: EquipmentItem): Promise<void> {

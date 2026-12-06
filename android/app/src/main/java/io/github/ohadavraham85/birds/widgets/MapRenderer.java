@@ -164,7 +164,7 @@ final class MapRenderer {
         for (int pass = 0; pass < 2 && pins != null; pass++) { // saved places under observed places
             for (int i = 0; i < pins.length(); i++) {
                 JSONArray p = pins.optJSONArray(i);
-                if (p == null) continue;
+                if (p == null || "tip".equals(p.optString(2))) continue;
                 boolean place = "place".equals(p.optString(2));
                 if (place != (pass == 0)) continue;
                 float x = (float) (worldX(p.optDouble(1), z) - ox), y = (float) (worldY(p.optDouble(0), z) - oy);
@@ -177,6 +177,29 @@ final class MapRenderer {
                 canvas.drawCircle(x, y, rr, ring);
             }
         }
+        // "נקודות ציון לציפור": amber, dashed, with a question mark
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setColor(Color.WHITE);
+        q.setTextAlign(Paint.Align.CENTER);
+        q.setFakeBoldText(true);
+        Paint dash = new Paint(Paint.ANTI_ALIAS_FLAG);
+        dash.setStyle(Paint.Style.STROKE);
+        dash.setColor(Color.WHITE);
+        dash.setStrokeWidth(1.6f);
+        dash.setPathEffect(new android.graphics.DashPathEffect(new float[] { 2.5f, 2f }, 0));
+        for (int i = 0; pins != null && i < pins.length(); i++) {
+            JSONArray p = pins.optJSONArray(i);
+            if (p == null || !"tip".equals(p.optString(2))) continue;
+            float x = (float) (worldX(p.optDouble(1), z) - ox), y = (float) (worldY(p.optDouble(0), z) - oy);
+            if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
+            float rr = r * 1.35f;
+            fill.setColor(Color.rgb(245, 158, 11));
+            canvas.drawCircle(x, y, rr, fill);
+            canvas.drawCircle(x, y, rr, dash);
+            q.setTextSize(rr * 1.5f);
+            canvas.drawText("?", x, y + rr * 0.52f, q);
+        }
+
         JSONArray focus = map != null ? map.optJSONArray("focus") : null;
         if (focus != null) {
             float x = (float) (worldX(focus.optDouble(1), z) - ox), y = (float) (worldY(focus.optDouble(0), z) - oy);

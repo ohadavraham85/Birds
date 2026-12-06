@@ -372,3 +372,17 @@ export interface OutboxEntry {
   payload: Observation | SpeciesRow;
   createdAt: string;
 }
+
+/** "נקודת ציון לציפור" — a spot where a species is said to be (a friend's
+ * tip, a report…), not an observation. Shown on the map — and the Android map
+ * widget — as a bird with a question mark. Synced like the other lists. */
+export interface Waypoint {
+  id: string;
+  species: string;
+  lat: number;
+  lng: number;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+  deleted?: boolean;
+}

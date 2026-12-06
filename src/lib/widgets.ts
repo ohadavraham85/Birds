@@ -13,7 +13,7 @@ import { getImageObjectUrl } from './media';
 import { getSpeciesDetail, speciesStatusTag } from './species-details-cache';
 import { computeSpeciesSets, loadSpeciesStatsInput, pickBirdOfDay } from './species-stats';
 import { currentPalette } from './theme';
-import { getSetting, onDataChanged } from '../db/repository';
+import { getSetting, onDataChanged, listWaypoints } from '../db/repository';
 import { SPECIES_TAG_LABELS, type Observation, type ObservationImage, type SpeciesTag } from '../types';
 
 type BirdPhoto = { img: ObservationImage; obsId: string };
@@ -56,7 +56,7 @@ export interface WidgetSnapshot {
   /** "מפה" — drawn by the widget itself (MapRenderer.java), so it can be
    * moved and zoomed with the app closed: every place observed and every
    * saved place, the open (or latest) observation highlighted. */
-  map: { caption: string; satellite: boolean; focus: [number, number] | null; pins: [number, number, 'obs' | 'place'][] };
+  map: { caption: string; satellite: boolean; focus: [number, number] | null; pins: [number, number, 'obs' | 'place' | 'tip'][] };
   /** "דשבורד" — six number tiles and a line under them. */
   dashboard: { title: string; tiles: { value: string; label: string }[]; footer: string };
   updated: string;
@@ -208,6 +208,8 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
   };
   for (const o of placed) addPin(pointOf(o)!, 'obs');
   for (const p of input.locationPoints.values()) addPin(p, 'place');
+  // "נקודות ציון לציפור" — drawn as a bird with a question mark
+  for (const w of await listWaypoints()) snapshot.map.pins.push([+w.lat.toFixed(5), +w.lng.toFixed(5), 'tip']);
   if (focusObs) {
     const f = pointOf(focusObs)!;
     snapshot.map.focus = [+f.lat.toFixed(5), +f.lng.toFixed(5)];

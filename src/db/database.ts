@@ -15,6 +15,7 @@ import type {
   StoredFile,
   SeriesRow,
   EquipmentItem,
+  Waypoint,
 } from '../types';
 
 /** Cycled through when migrating old projects (which had no color) into tags. */
@@ -34,6 +35,7 @@ export class BirdsDatabase extends Dexie {
   files!: EntityTable<StoredFile, 'id'>;
   series!: EntityTable<SeriesRow, 'id'>;
   equipment!: EntityTable<EquipmentItem, 'id'>;
+  waypoints!: EntityTable<Waypoint, 'id'>;
 
   constructor() {
     super('birds-db');
@@ -156,6 +158,17 @@ export class BirdsDatabase extends Dexie {
       media: 'id, obsId, contentHash',
       series: 'id, updatedAt, status, species',
       equipment: 'id, updatedAt',
+    });
+    // v14: waypoints ("נקודת ציון לציפור") — where a species is said to be.
+    this.version(14).stores({
+      ...stores, locations: 'name, updatedAt', projects: 'name, updatedAt', tracks: 'id, updatedAt',
+      files: 'id, kind, createdAt', tags: 'name, updatedAt',
+      observations: 'id, dateTime, updatedAt, synced, deleted, seqNo',
+      observers: 'name, updatedAt',
+      media: 'id, obsId, contentHash',
+      series: 'id, updatedAt, status, species',
+      equipment: 'id, updatedAt',
+      waypoints: 'id, updatedAt',
     });
   }
 }

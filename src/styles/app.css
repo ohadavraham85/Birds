@@ -2597,3 +2597,20 @@ table.eq-table { min-width: 980px; }
 .diag-warn .diag-mark { color: var(--amber); }
 .diag-bad { background: color-mix(in srgb, var(--danger) 10%, var(--card)); }
 
+
+/* "נקודת ציון לציפור" — a bird with a question mark (lib/waypoints-ui.ts) */
+.wp-marker {
+  position: relative; width: 32px; height: 32px; border-radius: 50%;
+  background: #f59e0b; border: 2px dashed #fff; color: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .35);
+  display: flex; align-items: center; justify-content: center;
+}
+.wp-marker .icon { width: 16px; height: 16px; }
+.wp-marker .wp-q {
+  position: absolute; top: -6px; inset-inline-end: -6px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #b45309; color: #fff; border: 1.5px solid #fff;
+  font: 700 11px/13px sans-serif; text-align: center;
+}
+.wp-title-icon, .wp-btn-icon { display: inline-block; vertical-align: middle; transform: scale(.8); margin-inline-end: 4px; }
+.wp-note { white-space: pre-wrap; background: var(--accent-50); border-radius: var(--radius); padding: 8px 10px; }

@@ -10,7 +10,7 @@ import {
   mergeSpeciesNames, mergeLocationNames,
   clearAllData, listObservations, getObservation, saveObservation,
   putObservationRaw, saveMedia, repairMissingImageLinks,
-  putTrackRaw, putSeriesRaw, putEquipmentRaw,
+  putTrackRaw, putSeriesRaw, putEquipmentRaw, putWaypointRaw,
   listFiles, saveFile, getFile, deleteFile,
 } from '../db/repository';
 import { equipmentHtml, wireEquipment } from './equipment';
@@ -48,7 +48,7 @@ import {
 import { assistantHtml, wireAssistant } from './settings-assistant';
 import { syncGeminiKey } from '../lib/gemini';
 import type { ViewParams } from './view';
-import type { Observation, LocationRow, TagRow, TagIconName, ObserverRow, ObservationTrack, SeriesRow, EquipmentItem } from '../types';
+import type { Observation, LocationRow, TagRow, TagIconName, ObserverRow, ObservationTrack, SeriesRow, EquipmentItem, Waypoint } from '../types';
 import { TAG_ICON_NAMES } from '../types';
 import { isNativeApp, shareOrDownload } from '../lib/native';
 
@@ -1683,7 +1683,7 @@ async function onRestore(e: Event): Promise<void> {
     app?: string; observations?: Observation[]; species?: string[]; locations?: LocationRow[];
     tags?: TagRow[]; projects?: { name: string }[]; // `projects` kept for restoring pre-tags backups
     observers?: ObserverRow[];
-    tracks?: ObservationTrack[]; series?: SeriesRow[]; equipment?: EquipmentItem[];
+    tracks?: ObservationTrack[]; series?: SeriesRow[]; equipment?: EquipmentItem[]; waypoints?: Waypoint[];
     media?: Array<{ id: string; obsId: string; name: string; mime: string; data?: string; remoteId?: string; species?: string; takenAt?: string; takenAtSource?: 'exif' | 'file' }>;
   };
   try {
@@ -1709,6 +1709,7 @@ async function onRestore(e: Event): Promise<void> {
   for (const t of backup.tracks || []) await putTrackRaw(t);
   for (const sr of backup.series || []) await putSeriesRaw(sr);
   for (const eq of backup.equipment || []) await putEquipmentRaw(eq);
+  for (const w of backup.waypoints || []) await putWaypointRaw(w);
   for (const m of backup.media || []) {
     // A backup without photo bytes still carries each photo's cloud link —
     // an empty blob plus remoteId makes the app load it from the cloud.

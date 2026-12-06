@@ -22,6 +22,7 @@ import type {
   StoredFile,
   SeriesRow,
   EquipmentItem,
+  Waypoint,
 } from '../types';
 
 /* ---------- change notifications ---------- */
@@ -41,7 +42,7 @@ function emitChange(): void {
  * "something changed, re-render"). Sync backends that need to know exactly
  * which record changed (e.g. the Firebase sync engine) subscribe here
  * instead of re-scanning the whole database on every change. */
-export type MutationEntity = 'observation' | 'species' | 'location' | 'project' | 'file' | 'tag' | 'observer' | 'track' | 'media' | 'series' | 'equipment';
+export type MutationEntity = 'observation' | 'species' | 'location' | 'project' | 'file' | 'tag' | 'observer' | 'track' | 'media' | 'series' | 'equipment' | 'waypoint';
 export type MutationOp = 'upsert' | 'delete';
 type MutationListener = (entity: MutationEntity, id: string, op: MutationOp, payload: unknown) => void;
 const mutationListeners = new Set<MutationListener>();
@@ -679,6 +680,44 @@ export async function putEquipmentRaw(item: EquipmentItem): Promise<void> {
   await db.equipment.put(item);
   emitChange();
   emitMutation('equipment', item.id, item.deleted ? 'delete' : 'upsert', item);
+}
+
+/* ---------- waypoints ("נקודת ציון לציפור", on the map) ---------- */
+
+export async function listWaypoints(): Promise<Waypoint[]> {
+  return (await db.waypoints.toArray()).filter((w) => !w.deleted);
+}
+
+export function listWaypointsRaw(): Promise<Waypoint[]> {
+  return db.waypoints.toArray();
+}
+
+export function getWaypointRaw(id: string): Promise<Waypoint | undefined> {
+  return db.waypoints.get(id);
+}
+
+export async function saveWaypoint(w: Waypoint): Promise<Waypoint> {
+  w.updatedAt = now();
+  await db.waypoints.put(w);
+  emitChange();
+  emitMutation('waypoint', w.id, 'upsert', w);
+  return w;
+}
+
+export async function deleteWaypoint(id: string): Promise<void> {
+  const row = await db.waypoints.get(id);
+  if (!row) return;
+  row.deleted = true;
+  row.updatedAt = now();
+  await db.waypoints.put(row);
+  emitChange();
+  emitMutation('waypoint', id, 'delete', row);
+}
+
+export async function putWaypointRaw(w: Waypoint): Promise<void> {
+  await db.waypoints.put(w);
+  emitChange();
+  emitMutation('waypoint', w.id, w.deleted ? 'delete' : 'upsert', w);
 }
 
 /** Every observation currently linked to a given series, chronological. */

@@ -1,6 +1,7 @@
 /* lib/add-location.ts — "+ מיקום" from the Android map widget: finds where
  * you are now, then saves it as a named place (Settings ← ניהול רשימות ←
- * מיקומים) or opens a new observation right there. */
+ * מיקומים), opens a new observation right there, or adds a "נקודת ציון
+ * לציפור" (lib/waypoints-ui.ts) at it. */
 
 import { showModal, toast, confirmDialog } from './ui';
 import { escapeHtml } from './markdown';
@@ -9,6 +10,7 @@ import { addLocation, listLocationRows } from '../db/repository';
 import { haversineMeters } from './gps-track';
 import { refreshWidgets } from './widgets';
 import { navigate } from '../main';
+import { openWaypointEditor } from './waypoints-ui';
 
 function here(timeoutMs = 20000): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
@@ -29,6 +31,7 @@ export function openAddLocation(): void {
     <div class="modal-actions">
       <button type="button" class="btn btn-primary" id="al-save" disabled>${icon('save')} שמירת המקום</button>
       <button type="button" class="btn" id="al-obs" disabled>${icon('plus')} תצפית חדשה כאן</button>
+      <button type="button" class="btn" id="al-wp" disabled>${icon('bird')}? נקודת ציון לציפור</button>
       <button type="button" class="btn" id="al-cancel">ביטול</button>
     </div>`;
   const close = showModal(box);
@@ -36,6 +39,7 @@ export function openAddLocation(): void {
   const nameEl = box.querySelector<HTMLInputElement>('#al-name')!;
   const saveBtn = box.querySelector<HTMLButtonElement>('#al-save')!;
   const obsBtn = box.querySelector<HTMLButtonElement>('#al-obs')!;
+  const wpBtn = box.querySelector<HTMLButtonElement>('#al-wp')!;
   let point: { lat: number; lng: number } | null = null;
 
   box.querySelector('#al-cancel')!.addEventListener('click', close);
@@ -52,6 +56,7 @@ export function openAddLocation(): void {
     status.innerHTML = `${point.lat}, ${point.lng} · דיוק ${acc} מ'${near ? `<br>קרוב למקום שמור: <strong>${escapeHtml(near.l.name)}</strong> (${Math.round(near.d)} מ')` : ''}`;
     saveBtn.disabled = false;
     obsBtn.disabled = false;
+    wpBtn.disabled = false;
     if (near && !nameEl.value) nameEl.placeholder = near.l.name;
     nameEl.focus();
   }).catch((err: GeolocationPositionError | Error) => {
@@ -71,6 +76,12 @@ export function openAddLocation(): void {
       toast(`המקום "${name}" נשמר`);
       close();
     });
+  });
+
+  wpBtn.addEventListener('click', () => {
+    if (!point) return;
+    close();
+    void openWaypointEditor(point);
   });
 
   obsBtn.addEventListener('click', () => {
