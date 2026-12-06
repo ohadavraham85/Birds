@@ -382,7 +382,21 @@ export interface Waypoint {
   lat: number;
   lng: number;
   note: string;
+  /** When it was reported (YYYY-MM-DD) — may be before it was added here. */
+  reportedOn?: string;
+  /** Where the tip came from. */
+  source?: WaypointSource;
+  /** With source 'other': in the user's own words. */
+  sourceOther?: string;
+  /** Who reported it. */
+  reporter?: string;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;
 }
+
+export const WAYPOINT_SOURCES = ['friend', 'telegram', 'facebook', 'whatsapp', 'other'] as const;
+export type WaypointSource = typeof WAYPOINT_SOURCES[number];
+export const WAYPOINT_SOURCE_LABELS: Record<WaypointSource, string> = {
+  friend: 'חבר', telegram: 'טלגרם', facebook: 'פייסבוק', whatsapp: 'וואטסאפ', other: 'אחר',
+};

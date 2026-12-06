@@ -13,6 +13,7 @@ import { AppUpdate } from './native';
 import { openWaypointEditor, waypointMarkerHtml } from './waypoints-ui';
 import { refreshWidgets } from './widgets';
 import { navigate } from '../main';
+import type { WaypointSource } from '../types';
 
 export interface SharedPoint { lat: number; lng: number; name: string }
 
@@ -87,16 +88,24 @@ async function expandShortLinks(text: string): Promise<string> {
 }
 
 /** The shared text: find the place, then ask what to add there. */
-export async function handleSharedLocation(text: string): Promise<void> {
+/** The app it was shared from (Android's referrer) → the tip's source. */
+function sourceFromApp(pkg: string): WaypointSource | undefined {
+  if (/whatsapp/i.test(pkg)) return 'whatsapp';
+  if (/telegram/i.test(pkg)) return 'telegram';
+  if (/facebook|messenger|\.orca/i.test(pkg)) return 'facebook';
+  return undefined;
+}
+
+export async function handleSharedLocation(text: string, fromApp = ''): Promise<void> {
   const point = parseSharedLocation(await expandShortLinks(text));
   if (!point) {
     toast('לא מצאתי מיקום במה ששותף. אפשר לשתף קישור של Google Maps, Waze, מיקום מוואטסאפ או קואורדינטות.', true, 7000);
     return;
   }
-  openSharedLocationDialog(point, text);
+  openSharedLocationDialog(point, text, sourceFromApp(fromApp));
 }
 
-function openSharedLocationDialog(p: SharedPoint, sourceText: string): void {
+function openSharedLocationDialog(p: SharedPoint, sourceText: string, source?: WaypointSource): void {
   const box = document.createElement('div');
   box.innerHTML = `
     <h3>${icon('pin')} מיקום ששותף</h3>
@@ -124,7 +133,7 @@ function openSharedLocationDialog(p: SharedPoint, sourceText: string): void {
   box.querySelector('#sl-wp')!.addEventListener('click', () => {
     close();
     // what was shared (who sent it, the link…) goes into the note
-    void openWaypointEditor({ lat: p.lat, lng: p.lng }, undefined, sourceText.trim().slice(0, 500));
+    void openWaypointEditor({ lat: p.lat, lng: p.lng }, undefined, { note: sourceText.trim().slice(0, 500), source });
   });
   box.querySelector('#sl-map')!.addEventListener('click', () => { close(); navigate('map', { lat: p.lat, lng: p.lng, mapZoom: 15 }); });
   box.querySelector('#sl-place')!.addEventListener('click', () => {

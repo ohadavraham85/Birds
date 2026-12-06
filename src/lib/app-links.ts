@@ -36,7 +36,7 @@ export function openAppLink(raw: string): void {
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
     // text shared to the app — a location (MainActivity.fromShare)
-    case 'shared': void handleSharedLocation(url.searchParams.get('text') || ''); break;
+    case 'shared': void handleSharedLocation(url.searchParams.get('text') || '', url.searchParams.get('from') || ''); break;
     // "תצפית חדשה כאן" in the "you're near a birding site" notification
     case 'new-at': {
       const lat = Number(url.searchParams.get('lat'));
