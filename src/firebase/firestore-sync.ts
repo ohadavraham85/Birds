@@ -306,7 +306,24 @@ export async function retryMediaUploads(): Promise<{ observations: number; files
  * the moment something tries to display that exact image). Lets a device
  * catch its local Gallery up with everything the household has, on demand,
  * without silently downloading a whole photo library on every sync. */
-export async function pullAllObservationMedia(): Promise<{ downloaded: number; observations: number }> {
+/** Observation photos in the cloud that this device hasn't downloaded yet —
+ * the Gallery offers to fetch them (a new phone starts with none). */
+export async function countMissingObservationMedia(): Promise<number> {
+  if (!activeCode) return 0;
+  let missing = 0;
+  for (const o of await listObservationsRaw()) {
+    if (o.deleted || !Array.isArray(o.entries)) continue;
+    for (const entry of o.entries) {
+      for (const img of Array.isArray(entry.images) ? entry.images : []) {
+        if (!img.localId || !img.remoteId || !/^https?:\/\//.test(img.remoteId)) continue;
+        if (!(await getMedia(img.localId))?.blob?.size) missing++;
+      }
+    }
+  }
+  return missing;
+}
+
+export async function pullAllObservationMedia(onProgress?: (done: number) => void): Promise<{ downloaded: number; observations: number }> {
   if (!activeCode) throw new Error('סנכרון Firebase אינו מופעל');
   let downloaded = 0;
   let observations = 0;
@@ -326,6 +343,7 @@ export async function pullAllObservationMedia(): Promise<{ downloaded: number; o
             id: img.localId, obsId: o.id, name: img.name || '', mime: blob.type, blob, remoteId,
           }));
           downloaded++;
+          onProgress?.(downloaded);
           touched = true;
         } catch (err) {
           console.warn('Firebase: could not download photo', img.localId, err);
