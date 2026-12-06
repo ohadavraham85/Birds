@@ -32,6 +32,13 @@ export function openAppLink(raw: string): void {
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
+    // "תצפית חדשה כאן" in the "you're near a birding site" notification
+    case 'new-at': {
+      const lat = Number(url.searchParams.get('lat'));
+      const lng = Number(url.searchParams.get('lng'));
+      navigate('form', lat && lng ? { lat, lng, ...(name ? { locationName: name } : {}) } : undefined);
+      break;
+    }
     case 'map': {
       const lat = Number(url.searchParams.get('lat'));
       const lng = Number(url.searchParams.get('lng'));

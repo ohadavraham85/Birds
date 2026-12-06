@@ -37,6 +37,7 @@ import * as seriesView from './views/series';
 import { isNativeApp, AppUpdate, apkUrl, latestApkVersion } from './lib/native';
 import { setupAppLinks } from './lib/app-links';
 import { startWidgetSync } from './lib/widgets';
+import { startNearbySync } from './lib/nearby-sites';
 
 // Calendar is no longer a standalone routable view — it's folded into the
 // journal (views/cards.ts) as a display mode, which imports it directly, so
@@ -481,6 +482,7 @@ async function init(): Promise<void> {
   }
   void setupAppLinks().catch((err: unknown) => console.warn('app links', err));
   void startWidgetSync();
+  startNearbySync();
 }
 
 void init().catch((err: unknown) => {

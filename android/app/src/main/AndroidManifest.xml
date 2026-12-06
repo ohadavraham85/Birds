@@ -131,6 +131,16 @@
                 android:resource="@xml/widget_voice_info" />
         </receiver>
 
+        <!-- "you're near a birding site" (nearby/NearbySites) -->
+        <receiver
+            android:name=".nearby.NearbyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- rows of the scrolling widgets -->
         <service
             android:name=".widgets.ListWidgetService"
@@ -156,6 +166,9 @@
     <!-- GPS point of an observation and the route tracker -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- "you're near a birding site", with the app closed -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- recording a route with the screen off -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />

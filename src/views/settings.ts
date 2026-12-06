@@ -27,6 +27,7 @@ import {
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { trackerDiagnostics, openPhoneSettings, ensureTrackerPermission, trackerStatus, startTracker, stopTracker, clearTracker, TRACKING_NOTIFICATION_ID, type TrackerDiagnostics } from '../lib/tracker';
 import { fmtDistance } from '../lib/gps-track';
+import { nearbyStatus, configureNearby, requestNearbyPermission, syncNearbySites, type NearbyStatus } from '../lib/nearby-sites';
 import { WIDGET_KINDS, widgetProviders, pinWidget, refreshWidgets, type WidgetKind } from '../lib/widgets';
 import { pickLocation, type LatLng } from '../lib/location-picker';
 import { toast, confirmDialog, fmtDateTime, showModal } from '../lib/ui';
@@ -445,6 +446,7 @@ function notificationsHtml(notifSupported: boolean, notifPermission: NotifPermis
         </div>`}
     </div>
     ${isNativeApp() ? `
+    <div class="settings-card" id="s-nearby">בודק...</div>
     <div class="settings-card">
       <h3>${icon('check')} בדיקת התראות ומסלול</h3>
       <p style="font-size:.9rem;color:var(--ink-soft);margin-top:0">מה הטלפון מאפשר לאפליקציה. כל שורה עם ✗ או ⚠ עלולה לעצור התראות או הקלטת מסלול ברקע.</p>
@@ -593,13 +595,72 @@ function wireDiagnostics(): void {
   // back from the phone's settings — show the new state
   const onVisible = (): void => {
     if (!document.body.contains(container.querySelector('#s-diag'))) { document.removeEventListener('visibilitychange', onVisible); return; }
-    if (document.visibilityState === 'visible') void renderDiagnostics();
+    if (document.visibilityState === 'visible') { void renderDiagnostics(); void renderNearbyCard(); }
   };
   document.addEventListener('visibilitychange', onVisible);
 }
 
+/** "התראה ליד אתר צפרות" (lib/nearby-sites.ts). */
+async function renderNearbyCard(): Promise<void> {
+  const box = container.querySelector<HTMLElement>('#s-nearby');
+  if (!box) return;
+  let st: NearbyStatus;
+  try { st = await nearbyStatus(); } catch (err) {
+    box.textContent = `לא זמין: ${(err as Error).message}`;
+    return;
+  }
+  const radii = [500, 1000, 2000];
+  box.innerHTML = `
+    <h3>${icon('pin')} התראה ליד אתר צפרות</h3>
+    <p style="font-size:.9rem;color:var(--ink-soft);margin-top:0">כשמגיעים קרוב למקום שבו כבר דיווחתם על תצפית, קופצת התראה: "אתה ליד …", עם מה שנצפה שם ומתי הייתם שם לאחרונה. עובד גם כשהאפליקציה סגורה. אותו מקום לא יזכיר שוב לפני שעברו 12 שעות.</p>
+    <label class="notif-toggle-row">
+      <span>התראה כשאני ליד אתר צפרות</span>
+      <input type="checkbox" id="s-nearby-on" ${st.enabled ? 'checked' : ''}>
+    </label>
+    <div class="field" ${st.enabled ? '' : 'hidden'} id="s-nearby-more">
+      <label for="s-nearby-radius">מרחק</label>
+      <select id="s-nearby-radius">
+        ${radii.map((r) => `<option value="${r}"${Math.round(st.radius) === r ? ' selected' : ''}>${r < 1000 ? `${r} מ'` : `${r / 1000} ק"מ`}</option>`).join('')}
+      </select>
+      <div class="diag-list" style="margin-top:10px">
+        <div class="diag-row ${st.permission ? 'diag-ok' : 'diag-bad'}">
+          <span class="diag-mark">${st.permission ? '✓' : '✗'}</span>
+          <span class="diag-text">${st.permission ? 'מיקום "כל הזמן" מאושר' : 'צריך לאשר מיקום "כל הזמן" (גם כשהאפליקציה סגורה)'}</span>
+          ${st.permission ? '' : '<button type="button" class="btn btn-sm" id="s-nearby-perm">לאישור</button>'}
+        </div>
+        <div class="diag-row ${st.registered ? 'diag-ok' : 'diag-warn'}">
+          <span class="diag-mark">${st.registered ? '✓' : '⚠'}</span>
+          <span class="diag-text">${st.registered ? `במעקב: ${Math.min(st.registered, st.sites)} מתוך ${st.sites} אתרים (הקרובים אליך)` : st.error ? `המעקב לא הופעל: ${escapeHtml(st.error)}` : `${st.sites} אתרים — המעקב יופעל אחרי אישור המיקום`}</span>
+        </div>
+      </div>
+      ${st.muted ? `<button type="button" class="btn btn-sm" id="s-nearby-unmute">להזכיר שוב על ${st.muted} מקומות שהושתקו</button>` : ''}
+    </div>`;
+  box.querySelector('#s-nearby-on')!.addEventListener('change', (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    void (async () => {
+      await configureNearby({ enabled: on });
+      if (on) {
+        await syncNearbySites(true);
+        const now = await nearbyStatus();
+        if (!now.permission) await requestNearbyPermission();
+      }
+      await renderNearbyCard();
+    })();
+  });
+  box.querySelector('#s-nearby-radius')?.addEventListener('change', (e) => {
+    void configureNearby({ radius: Number((e.target as HTMLSelectElement).value) }).then(() => renderNearbyCard());
+  });
+  box.querySelector('#s-nearby-perm')?.addEventListener('click', () => {
+    void requestNearbyPermission().then(() => syncNearbySites(true)).then(() => renderNearbyCard());
+  });
+  box.querySelector('#s-nearby-unmute')?.addEventListener('click', () => {
+    void configureNearby({ clearMuted: true }).then(() => { toast('כל המקומות יזכירו שוב'); return renderNearbyCard(); });
+  });
+}
+
 function wireNotifications(): void {
   wireDiagnostics();
+  void renderNearbyCard();
   container.querySelector('#s-notif-enabled')?.addEventListener('change', (e) => void onNotifEnabledChange(e));
   container.querySelector('#s-notif-migration')?.addEventListener('change', (e) => {
     void setMigrationEnabled((e.target as HTMLInputElement).checked);
