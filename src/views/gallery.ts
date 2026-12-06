@@ -10,7 +10,7 @@
 import { listAllMedia, deleteMediaAndUnlink, saveMedia, associateMediaWithObservation, repairStaleOrphanMedia, listObservations, listSpecies, findMediaByHash, getSetting, setSetting } from '../db/repository';
 import { getMediaObjectUrl, hashBlob } from '../lib/media';
 import { resolvePhotoDate } from '../lib/exif';
-import { isFirebaseSyncActive, getMediaStorageUsage, countMissingObservationMedia, pullAllObservationMedia, retryMissingGalleryDownloads } from '../firebase/firestore-sync';
+import { isFirebaseSyncActive, getMediaStorageUsage } from '../firebase/firestore-sync';
 import { toast, confirmDialog, showModal, fmtDateTime } from '../lib/ui';
 import { escapeHtml } from '../lib/markdown';
 import { speciesLabel, entriesOf } from '../lib/observation';
@@ -73,10 +73,6 @@ export function init(el: HTMLElement): void {
       </select>
       <button type="button" class="btn btn-icon view-tool" id="gallery-sort-dir" title="היפוך סדר" aria-label="היפוך סדר">${icon('sortArrows')}</button>
     </div>
-    <div class="gallery-cloud-bar" id="gallery-cloud-bar" hidden>
-      <span id="gallery-cloud-text"></span>
-      <button type="button" class="btn btn-sm btn-primary" id="gallery-cloud-btn">${icon('cloud')} הורדה</button>
-    </div>
     <p class="gallery-count" id="gallery-count"></p>
     <input type="file" id="gallery-upload-input" accept="image/*" multiple hidden>
     <button type="button" class="fab" id="gallery-upload-btn" title="העלאת תמונות" aria-label="העלאת תמונות"><span class="icon icon-lg">${icon('plus')}</span></button>
@@ -104,7 +100,6 @@ export function init(el: HTMLElement): void {
     <p class="gallery-empty" id="gallery-empty" hidden>אין עדיין תמונות. אפשר להעלות כאן, או להוסיף תמונות דרך טופס התצפית.</p>
   `;
   qs(container, '#gallery-upload-btn').addEventListener('click', () => qs(container, '#gallery-upload-input').click());
-  qs(container, '#gallery-cloud-btn').addEventListener('click', () => void onCloudDownload());
   qs<HTMLInputElement>(container, '#gallery-upload-input').addEventListener('change', (e) => void onUpload(e));
   wireToolsToggle(container, 'gallery-tools-btn');
 
@@ -235,43 +230,13 @@ export async function activate(): Promise<void> {
   await repairStaleOrphanMedia();
   allItems = await listAllMedia();
   await buildOwnerIndex();
+  allItems = [...allItems, ...cloudItems(allItems)];
   applyFilter();
   renderGrid();
   void refreshStorageUsage();
-  void refreshCloudBar();
 }
 
-/** "X photos are in the cloud and not on this device" — photos from other
- * devices download only when their observation is opened, so a new phone's
- * Gallery starts empty; this fetches them all at once. */
-let cloudDownloading = false;
-async function refreshCloudBar(): Promise<void> {
-  const bar = container.querySelector<HTMLElement>('#gallery-cloud-bar');
-  if (!bar || cloudDownloading) return;
-  const missing = await countMissingObservationMedia().catch(() => 0);
-  bar.hidden = missing === 0;
-  if (missing) qs(container, '#gallery-cloud-text').textContent = `${missing} תמונות שמורות בענן ועוד לא הורדו למכשיר הזה`;
-}
 
-async function onCloudDownload(): Promise<void> {
-  const btn = qs<HTMLButtonElement>(container, '#gallery-cloud-btn');
-  const text = qs(container, '#gallery-cloud-text');
-  const total = await countMissingObservationMedia().catch(() => 0);
-  cloudDownloading = true;
-  btn.disabled = true;
-  try {
-    text.textContent = `מוריד תמונות... 0 מתוך ${total}`;
-    const r = await pullAllObservationMedia((n) => { text.textContent = `מוריד תמונות... ${n} מתוך ${total}`; });
-    await retryMissingGalleryDownloads().catch(() => 0);
-    toast(r.downloaded ? `הורדו ${r.downloaded} תמונות` : 'כל התמונות כבר במכשיר');
-  } catch (err) {
-    toast('ההורדה נכשלה: ' + (err as Error).message, true, 6000);
-  } finally {
-    cloudDownloading = false;
-    btn.disabled = false;
-    await activate();
-  }
-}
 
 /** Firebase Storage's no-cost tier — 5 GiB. Beyond this, a Blaze-plan
  * project starts incurring actual storage charges, which is exactly what
@@ -395,6 +360,34 @@ function captionFor(m: MediaRecord): string {
   return m.species || 'לא משויכת';
 }
 
+/** Observation photos that live only in the cloud (taken on another device
+ * and never opened here) — listed as well, and shown straight from the cloud
+ * without saving a copy on this device. */
+function cloudItems(local: MediaRecord[]): MediaRecord[] {
+  const have = new Set(local.map((m) => m.id));
+  const out: MediaRecord[] = [];
+  for (const [localId, owner] of ownerIndex) {
+    if (have.has(localId)) continue;
+    const img = entriesOf(owner.obs).flatMap((e) => e.images ?? []).find((i) => i.localId === localId);
+    if (!img?.remoteId || !/^https?:\/\//.test(img.remoteId)) continue;
+    out.push({ id: localId, obsId: owner.obs.id, name: img.name || '', mime: 'image/jpeg', blob: new Blob(), remoteId: img.remoteId, addedAt: owner.obs.dateTime, takenAt: owner.obs.dateTime });
+  }
+  return out;
+}
+
+/** In the cloud only — no bytes on this device. */
+function cloudOnly(m: MediaRecord): boolean {
+  return !m.blob?.size && !!m.remoteId && /^https?:\/\//.test(m.remoteId);
+}
+
+/** The picture's address: this device's copy, or straight from the cloud
+ * (the browser may cache it, but nothing is saved in the app's storage). */
+async function imageUrl(m: MediaRecord): Promise<string | null> {
+  if (m.blob?.size) return URL.createObjectURL(m.blob);
+  if (cloudOnly(m)) return m.remoteId!;
+  return getMediaObjectUrl(m);
+}
+
 function renderGrid(): void {
   const sortBtn = qs(container, '#gallery-sort-dir');
   sortBtn.innerHTML = icon('sortArrows', sortDir === 'desc' ? 'icon-flip' : '');
@@ -448,7 +441,9 @@ function renderGrid(): void {
       showPhotoInfo(m);
     });
     grid.appendChild(tile);
-    void getMediaObjectUrl(m).then((url) => { if (url) tile.querySelector('img')!.src = url; });
+    const tileImg = tile.querySelector('img')!;
+    tileImg.loading = 'lazy';
+    void imageUrl(m).then((url) => { if (url) tileImg.src = url; });
     tile.querySelector('.gallery-tile-caption')!.textContent = captionFor(m);
   });
 }
@@ -536,7 +531,7 @@ function openLightbox(index: number): void {
     gestures.reset();
     const img = box.querySelector<HTMLImageElement>('.gallery-lb-img')!;
     img.src = '';
-    void getMediaObjectUrl(m).then((url) => { if (url) img.src = url; });
+    void imageUrl(m).then((url) => { if (url) img.src = url; });
 
     const info = box.querySelector<HTMLElement>('.gallery-lb-info')!;
     const taken = takenLabel(m);
