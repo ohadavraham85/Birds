@@ -19,7 +19,7 @@ export function waypointMarkerHtml(): string {
 }
 
 /** New (point only) or existing waypoint. */
-export async function openWaypointEditor(point: { lat: number; lng: number }, existing?: Waypoint): Promise<void> {
+export async function openWaypointEditor(point: { lat: number; lng: number }, existing?: Waypoint, noteDraft = ''): Promise<void> {
   const species = await listSpecies();
   const box = document.createElement('div');
   box.innerHTML = `
@@ -34,7 +34,7 @@ export async function openWaypointEditor(point: { lat: number; lng: number }, ex
     </div>
     <div class="field">
       <label for="wp-note">הערה</label>
-      <textarea id="wp-note" rows="3" placeholder="מי סיפר, מתי, איפה בדיוק…">${escapeHtml(existing?.note || '')}</textarea>
+      <textarea id="wp-note" rows="3" placeholder="מי סיפר, מתי, איפה בדיוק…">${escapeHtml(existing?.note || noteDraft)}</textarea>
     </div>
     <p class="hint">${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}</p>
     <div class="modal-actions">

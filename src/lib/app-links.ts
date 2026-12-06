@@ -13,12 +13,15 @@ import { showModal } from './ui';
 import { icon } from './icons';
 import { toast } from './ui';
 import { openAddLocation } from './add-location';
+import { handleSharedLocation } from './shared-location';
 import { closeActiveObservation, getActiveObservation } from './voice-assistant';
 import { onObservationOpened, refreshActiveObservation, startObservationTracking } from './active-tracking';
 import { initNativeNotifications, checkAndNotify } from './notifications';
 import { onDataChanged, listObservations } from '../db/repository';
 
 export function openAppLink(raw: string): void {
+  // a geo: link opened with the app — a location to add
+  if (/^geo:/i.test(raw)) { void handleSharedLocation(raw); return; }
   let url: URL;
   try { url = new URL(raw); } catch { return; }
   if (url.protocol !== 'birds:') return;
@@ -32,6 +35,8 @@ export function openAppLink(raw: string): void {
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
+    // text shared to the app — a location (MainActivity.fromShare)
+    case 'shared': void handleSharedLocation(url.searchParams.get('text') || ''); break;
     // "תצפית חדשה כאן" in the "you're near a birding site" notification
     case 'new-at': {
       const lat = Number(url.searchParams.get('lat'));

@@ -2616,3 +2616,4 @@ table.eq-table { min-width: 980px; }
 .wp-note { white-space: pre-wrap; background: var(--accent-50); border-radius: var(--radius); padding: 8px 10px; }
 .map-layers-menu .ml-title { font-size: .75rem; font-weight: 700; color: var(--ink-soft); margin: 4px 0 2px; }
 .map-layers-menu .ml-title:first-child { margin-top: 0; }
+.shared-loc-actions .btn-block + .btn-block { margin-top: 8px; }

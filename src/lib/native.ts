@@ -14,6 +14,7 @@ export const AppUpdate = registerPlugin<{
   exists(options: { url: string }): Promise<{ exists: boolean }>;
   install(options: { url: string }): Promise<void>;
   latest(options: { url: string }): Promise<{ version: string }>;
+  resolveUrl(options: { url: string }): Promise<{ url: string }>;
 }>('AppUpdate');
 
 /** The newest published APK's version ('' when unknown / offline). */

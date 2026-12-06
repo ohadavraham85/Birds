@@ -67,6 +67,33 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
+    /** Where a short link leads (maps.app.goo.gl/…, goo.gl/maps/…) — the
+     * coordinates are in the full address. Used for shared locations. */
+    @PluginMethod
+    public void resolveUrl(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) { call.reject("missing url"); return; }
+        try {
+            String current = url;
+            for (int i = 0; i < 6; i++) {
+                HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setRequestMethod("GET");
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(10000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) BirdsJournal");
+                int code = c.getResponseCode();
+                String next = c.getHeaderField("Location");
+                c.disconnect();
+                if (code < 300 || code >= 400 || next == null) break;
+                current = new URL(new URL(current), next).toString();
+            }
+            call.resolve(new JSObject().put("url", current));
+        } catch (Exception e) {
+            call.resolve(new JSObject().put("url", url));
+        }
+    }
+
     @PluginMethod
     public void install(PluginCall call) {
         String url = call.getString("url");

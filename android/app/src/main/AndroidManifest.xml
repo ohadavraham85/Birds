@@ -32,6 +32,22 @@
                 <data android:scheme="birds" />
             </intent-filter>
 
+            <!-- "Share" a location to the app (WhatsApp, Google Maps, Waze…):
+                 text with a map link or coordinates — MainActivity.fromShare -->
+            <intent-filter android:label="הוספה ליומן הצפרות">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- geo: links ("open with…") -->
+            <intent-filter android:label="הוספה ליומן הצפרות">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+
         </activity>
 
         <!-- Home-screen widgets (java/…/widgets); the app feeds them through
