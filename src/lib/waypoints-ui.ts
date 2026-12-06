@@ -10,6 +10,7 @@ import { icon } from './icons';
 import { listSpecies, saveWaypoint, deleteWaypoint } from '../db/repository';
 import { refreshWidgets } from './widgets';
 import { navigate } from '../main';
+import { wireCombo } from './combo';
 import type { Waypoint } from '../types';
 
 /** The marker's look (also used for the "?" in the widget legend). */
@@ -26,8 +27,10 @@ export async function openWaypointEditor(point: { lat: number; lng: number }, ex
     <p class="hint" style="margin-top:0">מקום שבו אמור להיות מין מסוים (המלצה, דיווח…). זו לא תצפית, ואפשר להפוך אותה לתצפית כשמגיעים.</p>
     <div class="field">
       <label for="wp-species">מין</label>
-      <input type="text" id="wp-species" list="wp-species-list" autocomplete="off" value="${escapeHtml(existing?.species || '')}" placeholder="למשל: ינשוף עיטי">
-      <datalist id="wp-species-list">${species.map((n) => `<option value="${escapeHtml(n)}">`).join('')}</datalist>
+      <div class="combo">
+        <input type="search" id="wp-species" autocomplete="off" value="${escapeHtml(existing?.species || '')}" placeholder="חיפוש מין — מקלידים חלק מהשם">
+        <div class="combo-list" id="wp-species-list" hidden></div>
+      </div>
     </div>
     <div class="field">
       <label for="wp-note">הערה</label>
@@ -40,6 +43,9 @@ export async function openWaypointEditor(point: { lat: number; lng: number }, ex
     </div>`;
   const close = showModal(box);
   const speciesEl = box.querySelector<HTMLInputElement>('#wp-species')!;
+  // a search box: the list shows only what matches what's typed (nothing
+  // until typing starts, instead of hundreds of species to scroll through)
+  wireCombo(speciesEl, box.querySelector<HTMLElement>('#wp-species-list')!, () => species, { getDefault: () => [] });
   setTimeout(() => speciesEl.focus(), 50);
   box.querySelector('#wp-cancel')!.addEventListener('click', close);
   box.querySelector('#wp-save')!.addEventListener('click', () => {

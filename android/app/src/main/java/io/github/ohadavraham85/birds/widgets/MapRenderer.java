@@ -32,7 +32,8 @@ final class MapRenderer {
     static final int MIN_ZOOM = 5;
     static final int MAX_ZOOM = 17;
     private static final String SATELLITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/%d/%d/%d"; // z/y/x
-    private static final String STREET = "https://tile.openstreetmap.org/%d/%d/%d.png"; // z/x/y
+    private static final String STREET = "https://tile.openstreetmap.org/%d/%d/%d.png"; // z/x/y — Hebrew names in Israel
+    private static final String HIKING = "https://israelhiking.osm.org.il/Hebrew/Tiles/%d/%d/%d.png"; // z/x/y, up to 16
     private static final int MAX_CACHED_TILES = 600;
 
     private MapRenderer() {}
@@ -65,25 +66,31 @@ final class MapRenderer {
         return MIN_ZOOM;
     }
 
-    private static File tileFile(Context c, boolean sat, int z, int x, int y) {
+    private static File tileFile(Context c, String base, int z, int x, int y) {
         File dir = new File(c.getCacheDir(), "map-tiles");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
-        return new File(dir, (sat ? "s" : "o") + "_" + z + "_" + x + "_" + y);
+        String key = "satellite".equals(base) ? "s" : "hiking".equals(base) ? "k" : "o";
+        return new File(dir, key + "_" + z + "_" + x + "_" + y);
     }
 
-    private static Bitmap tile(Context c, boolean sat, int z, int x, int y, boolean network) {
+    private static Bitmap tile(Context c, String base, int z, int x, int y, boolean network) {
+        // the hiking map stops at zoom 16 — closer in, the Hebrew map
+        if ("hiking".equals(base) && z > 16) base = "hebrew";
+        boolean sat = "satellite".equals(base);
         int n = 1 << z;
         if (y < 0 || y >= n) return null;
         x = ((x % n) + n) % n;
-        File f = tileFile(c, sat, z, x, y);
+        File f = tileFile(c, base, z, x, y);
         if (f.exists()) {
             Bitmap b = BitmapFactory.decodeFile(f.getAbsolutePath());
             if (b != null) return b;
         }
         if (!network) return null;
         try {
-            String url = sat ? String.format(SATELLITE, z, y, x) : String.format(STREET, z, x, y);
+            String url = sat ? String.format(SATELLITE, z, y, x)
+                : "hiking".equals(base) ? String.format(HIKING, z, x, y)
+                : String.format(STREET, z, x, y);
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
             con.setConnectTimeout(4000);
             con.setReadTimeout(6000);
@@ -124,7 +131,17 @@ final class MapRenderer {
      * @return the picture, and whether every tile was there
      */
     static Object[] render(Context c, JSONObject map, double lat, double lng, int z, int wPx, int hPx, float scale, int accent, boolean network) {
-        boolean sat = map == null || map.optBoolean("satellite", true);
+        String base = map == null ? "hebrew" : map.optString("base", map.optBoolean("satellite", false) ? "satellite" : "hebrew");
+        Object[] r0 = renderBase(c, map, base, lat, lng, z, wPx, hPx, scale, accent, network);
+        // the hiking map's server may be down — the Hebrew map instead
+        if ("hiking".equals(base) && !(Boolean) r0[2] && network) {
+            return renderBase(c, map, "hebrew", lat, lng, z, wPx, hPx, scale, accent, true);
+        }
+        return r0;
+    }
+
+    private static Object[] renderBase(Context c, JSONObject map, String base, double lat, double lng, int z, int wPx, int hPx, float scale, int accent, boolean network) {
+        boolean sat = "satellite".equals(base);
         double w = wPx / scale, h = hPx / scale;
         double ox = worldX(lng, z) - w / 2, oy = worldY(lat, z) - h / 2;
         Bitmap out = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.RGB_565);
@@ -140,7 +157,7 @@ final class MapRenderer {
         ExecutorService pool = Executors.newFixedThreadPool(4);
         for (int i = 0; i < wanted.size(); i++) {
             final int k = i;
-            pool.execute(() -> tiles[k] = tile(c, sat, z, wanted.get(k)[0], wanted.get(k)[1], network));
+            pool.execute(() -> tiles[k] = tile(c, base, z, wanted.get(k)[0], wanted.get(k)[1], network));
         }
         pool.shutdown();
         try {
@@ -149,9 +166,11 @@ final class MapRenderer {
             Thread.currentThread().interrupt();
         }
         boolean complete = true;
+        boolean any = false;
         Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
         for (int i = 0; i < wanted.size(); i++) {
             if (tiles[i] == null) { complete = false; continue; }
+            any = true;
             canvas.drawBitmap(tiles[i], (float) (wanted.get(i)[0] * TILE - ox), (float) (wanted.get(i)[1] * TILE - oy), smooth);
         }
 
@@ -216,8 +235,8 @@ final class MapRenderer {
         credit.setTextSize(7.5f);
         credit.setColor(Color.argb(200, 255, 255, 255));
         credit.setShadowLayer(1.5f, 0, 0, Color.BLACK);
-        String who = sat ? "© Esri" : "© OpenStreetMap";
+        String who = sat ? "© Esri" : "hiking".equals(base) ? "© Israel Hiking Map, OSM" : "© OpenStreetMap";
         canvas.drawText(who, (float) (w - credit.measureText(who)) / 2, 10, credit);
-        return new Object[] { out, complete };
+        return new Object[] { out, complete, any };
     }
 }

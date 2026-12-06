@@ -56,7 +56,7 @@ export interface WidgetSnapshot {
   /** "מפה" — drawn by the widget itself (MapRenderer.java), so it can be
    * moved and zoomed with the app closed: every place observed and every
    * saved place, the open (or latest) observation highlighted. */
-  map: { caption: string; satellite: boolean; focus: [number, number] | null; pins: [number, number, 'obs' | 'place' | 'tip'][] };
+  map: { caption: string; satellite: boolean; base: 'hebrew' | 'hiking' | 'satellite'; focus: [number, number] | null; pins: [number, number, 'obs' | 'place' | 'tip'][] };
   /** "דשבורד" — six number tiles and a line under them. */
   dashboard: { title: string; tiles: { value: string; label: string }[]; footer: string };
   updated: string;
@@ -146,6 +146,12 @@ function dashboardFor(observations: Observation[], liferCount: number, seenCount
   };
 }
 
+/** The widget's map follows the base map chosen on the map tab. */
+async function mapBaseFor(): Promise<{ base: 'hebrew' | 'hiking' | 'satellite'; satellite: boolean }> {
+  const base = await getSetting<'hebrew' | 'hiking' | 'satellite'>('mapBase', 'hebrew');
+  return { base, satellite: base === 'satellite' };
+}
+
 export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot; birdPhoto: BirdPhoto | null }> {
   const input = await loadSpeciesStatsInput();
   const sets = computeSpeciesSets(input);
@@ -185,7 +191,7 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
     speciesStatusCounts: { all: 0, seen: 0, unseen: 0, target: 0, lifer: 0 },
     speciesCount: `${sets.seen.length} מתוך ${sets.all.length}`,
     dashboard: dashboardFor(input.observations, sets.lifers.length, sets.seen.length),
-    map: { caption: '', satellite: await getSetting<boolean>('mapLayerSatellite', true), focus: null, pins: [] },
+    map: { caption: '', ...(await mapBaseFor()), focus: null, pins: [] },
     updated: `עודכן ${time(new Date().toISOString())}`,
     theme: (({ card, text, accent, accent2, dark }) => ({ card, text, accent, accent2, dark }))(currentPalette()),
   };

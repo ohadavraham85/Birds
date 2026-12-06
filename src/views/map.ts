@@ -18,7 +18,7 @@ import { getImageObjectUrl, getMediaObjectUrl } from '../lib/media';
 import { icon } from '../lib/icons';
 import { qs } from '../lib/dom';
 import { navigate } from '../main';
-import { createMapLayers, loadMapLayerState, setMapLayerPref, applyMapLayerState, type MapLayerState, type MapLayers } from '../lib/map-layers';
+import { createMapLayers, loadMapLayerState, setMapLayerPref, setMapBase, applyMapLayerState, mapBaseRadiosHtml, watchHikingFallback, type MapBase, type MapLayerState, type MapLayers } from '../lib/map-layers';
 import { TRACK_SEGMENT_COLOR } from '../lib/track-preview';
 import { addDirectionArrows, addReportPins, addPhotoMarkers, type TimedPhoto } from '../lib/track-map';
 import type { Observation, ObservationTrack, ObservationImage } from '../types';
@@ -36,7 +36,7 @@ let closeSheet: (() => void) | null = null;
 
 /** Which base/overlay tiles are showing — persisted per device (like the color
  * theme) so the map reopens the way the user last left it. */
-let layerState: MapLayerState = { satellite: true, roads: false, labels: true };
+let layerState: MapLayerState = { base: 'hebrew', satellite: false, roads: false, labels: true };
 /** Whether the "מסלולי צפרות" (recorded GPS tracks) overlay is showing —
  * kept separate from MapLayerState since it's not shared with location-picker.ts. */
 let showTracks = false;
@@ -112,9 +112,9 @@ export function init(el: HTMLElement): void {
     <button id="locate-btn" class="map-locate-btn" type="button" title="התמרכזות על המיקום הנוכחי" aria-label="התמרכזות על המיקום הנוכחי">${icon('target')}</button>
     <button id="layer-toggle-btn" class="map-layer-btn" type="button" title="שכבות מפה" aria-label="שכבות מפה">${icon('layers')}</button>
     <div class="map-layers-menu" id="map-layers-menu" hidden>
-      <label><input type="checkbox" id="ml-satellite"> שכבת לוויין</label>
+      ${mapBaseRadiosHtml('ml-base')}
       <label><input type="checkbox" id="ml-roads"> שכבת כבישים</label>
-      <label><input type="checkbox" id="ml-labels"> תוויות גיאוגרפיות</label>
+      <label><input type="checkbox" id="ml-labels"> שמות מקומות על הלוויין (אנגלית)</label>
       <label><input type="checkbox" id="ml-tracks"> שכבת מסלולי צפרות</label>
     </div>
     <div class="map-empty" id="map-empty" hidden>אין עדיין תצפיות עם קואורדינטות.<br>הוסיפו תצפית עם מיקום GPS והיא תופיע כאן.</div>
@@ -133,7 +133,7 @@ async function loadLayerState(): Promise<void> {
 }
 
 function syncLayerCheckboxes(): void {
-  qs<HTMLInputElement>(container, '#ml-satellite').checked = layerState.satellite;
+  container.querySelectorAll<HTMLInputElement>('input[name="ml-base"]').forEach((r) => { r.checked = r.value === layerState.base; });
   qs<HTMLInputElement>(container, '#ml-roads').checked = layerState.roads;
   qs<HTMLInputElement>(container, '#ml-labels').checked = layerState.labels;
   qs<HTMLInputElement>(container, '#ml-tracks').checked = showTracks;
@@ -163,7 +163,14 @@ async function onLayerCheckboxChange(e: Event): Promise<void> {
     applyTracksVisibility();
     return;
   }
-  const key = target.id === 'ml-satellite' ? 'satellite' : target.id === 'ml-roads' ? 'roads' : target.id === 'ml-labels' ? 'labels' : null;
+  if (target.name === 'ml-base') {
+    const base = target.value as MapBase;
+    layerState = { ...layerState, base, satellite: base === 'satellite' };
+    await setMapBase(base);
+    applyLayerState();
+    return;
+  }
+  const key = target.id === 'ml-roads' ? 'roads' : target.id === 'ml-labels' ? 'labels' : null;
   if (!key) return;
   layerState = { ...layerState, [key]: target.checked };
   await setMapLayerPref(key, target.checked);
@@ -208,6 +215,14 @@ function ensureMap(): void {
   map = L.map('map-container', { zoomControl: true });
   map.fitBounds(ISRAEL_BOUNDS);
   layers = createMapLayers();
+  watchHikingFallback(layers, () => {
+    if (layerState.base !== 'hiking') return;
+    layerState = { ...layerState, base: 'hebrew', satellite: false };
+    void setMapBase('hebrew');
+    syncLayerCheckboxes();
+    applyLayerState();
+    toast('מפת הטיולים לא זמינה כרגע — עברתי למפה בעברית', true, 5000);
+  });
   markersLayer = L.layerGroup().addTo(map);
   tracksLayer = L.layerGroup();
 

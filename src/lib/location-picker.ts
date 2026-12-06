@@ -8,7 +8,7 @@
 
 import L from './leaflet-setup';
 import { icon } from './icons';
-import { createMapLayers, loadMapLayerState, setMapLayerPref, applyMapLayerState, type MapLayerState } from './map-layers';
+import { createMapLayers, loadMapLayerState, setMapLayerPref, setMapBase, applyMapLayerState, mapBaseRadiosHtml, type MapBase, type MapLayerState } from './map-layers';
 import { escapeHtml } from './markdown';
 
 export interface LatLng { lat: number; lng: number }
@@ -34,9 +34,9 @@ export function pickLocation(initial: LatLng | null, opts: PickLocationOptions =
           <div class="picker-map" id="picker-map"></div>
           <button type="button" class="map-layer-btn" id="picker-layer-btn" title="שכבות מפה" aria-label="שכבות מפה">${icon('layers')}</button>
           <div class="map-layers-menu" id="picker-layers-menu" hidden>
-            <label><input type="checkbox" id="pl-satellite"> שכבת לוויין</label>
+            ${mapBaseRadiosHtml('pl-base')}
             <label><input type="checkbox" id="pl-roads"> שכבת כבישים</label>
-            <label><input type="checkbox" id="pl-labels"> תוויות גיאוגרפיות</label>
+            <label><input type="checkbox" id="pl-labels"> שמות מקומות על הלוויין (אנגלית)</label>
           </div>
         </div>
         <div class="modal-actions">
@@ -60,9 +60,9 @@ export function pickLocation(initial: LatLng | null, opts: PickLocationOptions =
       .setView(start, initial ? 15 : 8);
 
     const layers = createMapLayers();
-    let layerState: MapLayerState = { satellite: true, roads: false, labels: true };
+    let layerState: MapLayerState = { base: 'hebrew', satellite: false, roads: false, labels: true };
     const syncLayerCheckboxes = (): void => {
-      backdrop.querySelector<HTMLInputElement>('#pl-satellite')!.checked = layerState.satellite;
+      backdrop.querySelectorAll<HTMLInputElement>('input[name="pl-base"]').forEach((r) => { r.checked = r.value === layerState.base; });
       backdrop.querySelector<HTMLInputElement>('#pl-roads')!.checked = layerState.roads;
       backdrop.querySelector<HTMLInputElement>('#pl-labels')!.checked = layerState.labels;
     };
@@ -76,7 +76,14 @@ export function pickLocation(initial: LatLng | null, opts: PickLocationOptions =
     backdrop.querySelector('#picker-layer-btn')!.addEventListener('click', () => { layersMenu.hidden = !layersMenu.hidden; });
     layersMenu.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement;
-      const key = t.id === 'pl-satellite' ? 'satellite' : t.id === 'pl-roads' ? 'roads' : 'labels';
+      if (t.name === 'pl-base') {
+        const base = t.value as MapBase;
+        layerState = { ...layerState, base, satellite: base === 'satellite' };
+        void setMapBase(base);
+        applyMapLayerState(map, layers, layerState);
+        return;
+      }
+      const key = t.id === 'pl-roads' ? 'roads' : 'labels';
       layerState = { ...layerState, [key]: t.checked };
       void setMapLayerPref(key, t.checked);
       applyMapLayerState(map, layers, layerState);
