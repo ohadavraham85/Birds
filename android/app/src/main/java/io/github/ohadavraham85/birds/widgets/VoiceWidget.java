@@ -16,7 +16,7 @@ public class VoiceWidget extends BaseWidget {
     @Override
     protected void fill(Context c, RemoteViews v, JSONObject snap, Theme t) {
         header(v, t);
-        v.setOnClickPendingIntent(R.id.w_main, link(c, "assistant?listen=1"));
+        v.setOnClickPendingIntent(R.id.w_main, link(c, "voice"));
         JSONObject a = snap != null ? snap.optJSONObject("active") : null;
         v.setTextViewText(R.id.w_sub, a != null
             ? "· " + a.optString("title") + " · לחצו ואמרו מה ראיתם"

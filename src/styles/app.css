@@ -1840,7 +1840,8 @@ a.media-link-icon:hover { color: var(--accent-700); }
 }
 @keyframes va-pulse { 50% { opacity: .35; } }
 
-.va { display: flex; flex-direction: column; gap: 10px; width: min(92vw, 520px); }
+.va { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; box-sizing: border-box; }
+.va-input .btn { flex-shrink: 0; }
 .va h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
 .va-no-session { margin: 0; }
 .va-session-card { border: 1px solid var(--accent-600); border-radius: var(--radius); background: var(--accent-50); padding: 10px 12px; }

@@ -14,6 +14,7 @@ import { icon } from './icons';
 import { toast } from './ui';
 import { openAddLocation } from './add-location';
 import { handleSharedLocation } from './shared-location';
+import { quickVoice } from './quick-voice';
 import { closeActiveObservation, getActiveObservation } from './voice-assistant';
 import { onObservationOpened, refreshActiveObservation, startObservationTracking } from './active-tracking';
 import { initNativeNotifications, checkAndNotify } from './notifications';
@@ -35,6 +36,8 @@ export function openAppLink(raw: string): void {
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
     case 'journal': navigate('cards'); break;
+    // the voice widget / the notification's "הוספה בקול": straight to speaking
+    case 'voice': navigate('home'); void quickVoice(); break;
     // text shared to the app — a location (MainActivity.fromShare)
     case 'shared': void handleSharedLocation(url.searchParams.get('text') || '', url.searchParams.get('from') || ''); break;
     // "תצפית חדשה כאן" in the "you're near a birding site" notification

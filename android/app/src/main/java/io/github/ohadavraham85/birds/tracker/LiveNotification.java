@@ -114,7 +114,7 @@ final class LiveNotification {
         return builder(c, title, text, text, chip, since)
             .setDeleteIntent(reshow(c, "active"))
             .setContentIntent(link(c, 11, "birds://observation?id=" + id))
-            .addAction(0, "הוספה בקול", link(c, 12, "birds://assistant"))
+            .addAction(0, "הוספה בקול", link(c, 12, "birds://voice"))
             .addAction(0, "הקלטת מסלול", link(c, 13, "birds://track?id=" + id))
             .addAction(0, "סגירת התצפית", link(c, 14, "birds://close?id=" + id))
             .build();

@@ -17,6 +17,7 @@
 
 import { listObservations, saveObservation, deleteObservation, listSpecies, listLocationRows } from '../db/repository';
 import { entriesOf } from './observation';
+import { parseObservationVoice } from './voice-parse';
 import { geminiJson, geminiText } from './gemini';
 import type { Observation, SpeciesEntry, LocationRow } from '../types';
 
@@ -269,8 +270,73 @@ async function answerQuestion(question: string, q: NonNullable<Interpretation['q
 
 /* ---------- one command ---------- */
 
+/* ---------- understood without Gemini ----------
+ * Opening / closing an observation and adding birds are the common, simple
+ * cases — handled right here, instantly and offline. Gemini is only asked
+ * about the rest (questions, unusual phrasing). */
+
+const OPEN_RE = /(?:^|\s)(?:תפתח|פתח|לפתוח|תפתחי|פותח|פותחת|נפתח|תתחיל|התחל|להתחיל|מתחיל|מתחילה)\s+(?:לי\s+)?(?:את\s+)?(?:ה)?תצפית(?:\s+חדשה)?\s*(.*)$/;
+const CLOSE_RE = /(?:^|\s)(?:תסגור|סגור|לסגור|תסגרי|סוגר|סוגרת|סיימתי|סיים|לסיים|תסיים|סיום)(?:\s+(?:את\s+)?(?:ה)?תצפית)?\s*$/;
+
+/** "בנחל תבור" → "נחל תבור" (a known place wins as said). */
+function placeFrom(rest: string, locations: string[]): string {
+  const said = rest.replace(/[.,!?]+$/g, '').trim();
+  if (!said) return '';
+  const known = [...locations].sort((a, b) => b.length - a.length).find((l) => said.includes(l));
+  if (known) return known;
+  const stripped = said.replace(/^(?:ב-?|באזור\s+|ליד\s+|של\s+|ב\s+)/, '').trim();
+  return stripped || said;
+}
+
+/** A word without its plural / feminine ending, so "עגורים אפורים" meets
+ * "עגור אפור", "שקנאים" meets "שקנאי" and "חסידות לבנות" "חסידה לבנה". */
+function stem(word: string): string {
+  return word.replace(/[.,!?"'׳״]/g, '').replace(/(?:ים|ות)$/, '').replace(/[יהת]$/, '');
+}
+
+/** The species named in a phrase: as written, or in the plural. */
+function speciesIn(chunk: string, species: string[]): string | undefined {
+  const exact = parseObservationVoice(chunk, species, []).species;
+  if (exact) return exact;
+  const words = new Set(chunk.split(/\s+/).map(stem).filter((w) => w.length > 1));
+  let best: string | undefined;
+  for (const name of species) {
+    const parts = name.split(/[\s-]+/).map(stem).filter(Boolean);
+    if (parts.length && parts.every((p) => words.has(p)) && (!best || name.length > best.length)) best = name;
+  }
+  return best;
+}
+
+const NUMBER_START = '(?=\\d|אחד|אחת|שני|שתי|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)';
+
+/** Each bird in "2 נשרים ושלושה עגורים" — known species names only. */
+function birdsFrom(text: string, species: string[]): { species: string; quantity: number }[] {
+  const out: { species: string; quantity: number }[] = [];
+  // "…ושלושה …" starts the next bird; a plain "ו" may be part of a name
+  for (const chunk of text.split(new RegExp(`,|\\s+וגם\\s+|\\s+גם\\s+|\\s+ו${NUMBER_START}`))) {
+    const name = speciesIn(chunk, species);
+    if (name && !out.some((o) => o.species === name)) out.push({ species: name, quantity: parseObservationVoice(chunk, [], []).quantity });
+  }
+  return out;
+}
+
+function localInterpretation(text: string, species: string[], locations: string[], active: Observation | null): Interpretation | null {
+  const t = text.trim().replace(/\s+/g, ' ');
+  const open = t.match(OPEN_RE);
+  if (open) return { action: 'open', locationName: placeFrom(open[1] || '', locations), entries: [], reply: '' };
+  if (CLOSE_RE.test(t)) return { action: 'close', reply: '' };
+  // birds: "תוסיף 2 נשרים", "ראיתי שלושה עגורים", or just "2 נשרים"
+  if (!/[?]|מתי|כמה פעמים|איפה ראיתי|האם/.test(t)) {
+    const birds = birdsFrom(t.replace(/^(?:תוסיף|הוסף|להוסיף|תוסיפי|ראיתי|ראינו|שמעתי|יש)\s+/, ''), species);
+    if (birds.length && active) return { action: 'add', entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '' };
+  }
+  return null;
+}
+
 export async function runCommand(text: string): Promise<AssistantResult> {
   const [species, locations, active] = await Promise.all([listSpecies(), listLocationRows(), getActiveObservation()]);
+  const local = localInterpretation(text, species, locations.map((l) => l.name), active);
+  if (local) return applyInterpretation(local, text, species, locations, active);
   const nowIso = new Date().toISOString();
   const state = active
     ? `תצפית פעילה: מקום "${active.locationName || 'לא צוין'}", נפתחה ב-${timeOf(active.startTime || active.dateTime)} (לפני ${fmtDuration(minutesBetween(active.startTime || active.dateTime, nowIso))}). מינים עד עכשיו: ${speciesSummary(active)}.`
@@ -286,6 +352,10 @@ ${locations.map((l) => l.name).join(' | ') || '(אין)'}
 
 מה המשתמש אמר: "${text}"`;
   const it = await geminiJson<Interpretation>(SYSTEM, prompt, SCHEMA);
+  return applyInterpretation(it, text, species, locations, active, state);
+}
+
+async function applyInterpretation(it: Interpretation, text: string, species: string[], locations: LocationRow[], active: Observation | null, state = ''): Promise<AssistantResult> {
   const known = new Set(species);
 
   switch (it.action) {

@@ -318,7 +318,7 @@ public class TrackerService extends Service implements LocationListener, SensorE
             // swiped away while still recording → put right back
             .setDeleteIntent(LiveNotification.reshow(ctx, "tracking"))
             .setContentIntent(special ? LiveNotification.openApp(ctx) : LiveNotification.link(ctx, 1, "birds://observation?id=" + Uri.encode(obsId)))
-            .addAction(0, "הוספה בקול", LiveNotification.link(ctx, 2, "birds://assistant"));
+            .addAction(0, "הוספה בקול", LiveNotification.link(ctx, 2, "birds://voice"));
         if (!special) b.addAction(0, "עצירת המסלול", stopPi);
         if (!special) b.addAction(0, "סגירת התצפית", LiveNotification.link(ctx, 4, "birds://close?id=" + Uri.encode(obsId)));
         return b.build();

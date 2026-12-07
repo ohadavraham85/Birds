@@ -75,7 +75,7 @@ async function listenOnce(): Promise<string> {
   return (r.matches?.[0] || '').trim();
 }
 
-async function startNative(handlers: DictationHandlers, continuous: boolean): Promise<void> {
+async function startNative(handlers: DictationHandlers, continuous: boolean, prompt?: string): Promise<void> {
   const session = { stopped: false };
   nativeSession = session;
   const end = (): void => { if (nativeSession === session) nativeSession = null; handlers.onEnd(); };
@@ -86,7 +86,7 @@ async function startNative(handlers: DictationHandlers, continuous: boolean): Pr
         // closed (or left silent) or stopDictation()
         do {
           handlers.onInterim('');
-          const r = await VoicePopup.listen({ language: 'he-IL', prompt: continuous ? 'דברו עכשיו · סגירת החלון מסיימת' : 'דברו עכשיו' });
+          const r = await VoicePopup.listen({ language: 'he-IL', prompt: prompt ?? (continuous ? 'דברו עכשיו · סגירת החלון מסיימת' : 'דברו עכשיו') });
           const text = r.text.trim();
           if (!text) break;
           handlers.onFinal(text);
@@ -139,9 +139,9 @@ export interface DictationHandlers {
  * sentences instead of stopping after the first one — used by the home
  * screen's whole-observation dictation, where the birder describes several
  * species/location/notes in one go rather than a single short phrase. */
-export function startDictation(handlers: DictationHandlers, options: { continuous?: boolean } = {}): void {
+export function startDictation(handlers: DictationHandlers, options: { continuous?: boolean; prompt?: string } = {}): void {
   if (active || nativeSession) return;
-  if (isNativeApp()) { void startNative(handlers, options.continuous ?? false); return; }
+  if (isNativeApp()) { void startNative(handlers, options.continuous ?? false, options.prompt); return; }
   const Ctor = getCtor();
   if (!Ctor) { handlers.onError('דפדפן זה אינו תומך בהכתבה קולית'); return; }
 
