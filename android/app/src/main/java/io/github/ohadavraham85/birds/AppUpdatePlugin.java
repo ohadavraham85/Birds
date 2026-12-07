@@ -1,5 +1,9 @@
 package io.github.ohadavraham85.birds;
 
+import android.app.DownloadManager;
+import android.content.Context;
+import android.database.Cursor;
+import android.os.Environment;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.core.content.FileProvider;
@@ -9,8 +13,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -94,32 +96,85 @@ public class AppUpdatePlugin extends Plugin {
         }
     }
 
+    /** Starts downloading the APK with Android's own download manager
+     * (handles redirects, slow or dropped connections, and shows its own
+     * progress notification). Returns its id for progress() / openInstaller(). */
     @PluginMethod
-    public void install(PluginCall call) {
+    public void download(PluginCall call) {
         String url = call.getString("url");
         if (url == null) { call.reject("missing url"); return; }
         try {
-            File dir = new File(getContext().getCacheDir(), "updates");
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            File apk = new File(dir, "birds.apk");
-            HttpURLConnection c = open(url, "GET");
-            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
-            try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(apk)) {
-                byte[] buf = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            } finally {
-                c.disconnect();
+            Context c = getContext();
+            File dir = c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir != null) {
+                File[] old = dir.listFiles((d, name) -> name.endsWith(".apk"));
+                if (old != null) for (File f : old) //noinspection ResultOfMethodCallIgnored
+                    f.delete();
             }
-            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+            String version = call.getString("version", "");
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url))
+                .setTitle("יומן צפרות — עדכון" + (version.isEmpty() ? "" : " " + version))
+                .setDescription("לחיצה בסיום מתקינה את הגרסה החדשה")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, "birds-" + (version.isEmpty() ? "update" : version) + ".apk");
+            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+            long id = dm.enqueue(req);
+            call.resolve(new JSObject().put("id", id));
+        } catch (Exception e) {
+            call.reject("download failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** {status: pending|running|paused|done|failed, percent, reason} */
+    @PluginMethod
+    public void progress(PluginCall call) {
+        long id = call.getLong("id", -1L);
+        DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+        JSObject o = new JSObject();
+        try (Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id))) {
+            if (cur == null || !cur.moveToFirst()) {
+                o.put("status", "failed").put("percent", 0).put("reason", "not found");
+            } else {
+                int st = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                long done = cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                long total = cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                int reason = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                String status = st == DownloadManager.STATUS_SUCCESSFUL ? "done"
+                    : st == DownloadManager.STATUS_FAILED ? "failed"
+                    : st == DownloadManager.STATUS_PAUSED ? "paused"
+                    : st == DownloadManager.STATUS_PENDING ? "pending" : "running";
+                o.put("status", status).put("percent", total > 0 ? (int) (done * 100 / total) : 0).put("reason", String.valueOf(reason));
+            }
+        } catch (Exception e) {
+            o.put("status", "failed").put("percent", 0).put("reason", e.getMessage());
+        }
+        call.resolve(o);
+    }
+
+    /** Opens Android's "update this app?" screen for a finished download. */
+    @PluginMethod
+    public void openInstaller(PluginCall call) {
+        long id = call.getLong("id", -1L);
+        Context c = getContext();
+        try {
+            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+            Uri uri = null;
+            try (Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id))) {
+                if (cur != null && cur.moveToFirst()) {
+                    String local = cur.getString(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+                    if (local != null) uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", new File(Uri.parse(local).getPath()));
+                }
+            }
+            if (uri == null) uri = dm.getUriForDownloadedFile(id);
+            if (uri == null) { call.reject("file not found"); return; }
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            getActivity().startActivity(intent);
+            c.startActivity(intent);
             call.resolve();
         } catch (Exception e) {
-            call.reject("update download failed: " + e.getMessage(), e);
+            call.reject("installer failed: " + e.getMessage(), e);
         }
     }
 }

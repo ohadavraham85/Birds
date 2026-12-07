@@ -12,7 +12,10 @@ export function isNativeApp(): boolean {
 /** The app's own updater (android/…/AppUpdatePlugin.java). */
 export const AppUpdate = registerPlugin<{
   exists(options: { url: string }): Promise<{ exists: boolean }>;
-  install(options: { url: string }): Promise<void>;
+  /** Android's download manager — see downloadAndInstall(). */
+  download(options: { url: string; version: string }): Promise<{ id: number }>;
+  progress(options: { id: number }): Promise<{ status: 'pending' | 'running' | 'paused' | 'done' | 'failed'; percent: number; reason: string }>;
+  openInstaller(options: { id: number }): Promise<void>;
   latest(options: { url: string }): Promise<{ version: string }>;
   resolveUrl(options: { url: string }): Promise<{ url: string }>;
 }>('AppUpdate');
@@ -58,5 +61,25 @@ export async function shareOrDownload(blob: Blob, fileName: string): Promise<voi
   } catch (err) {
     // Closing the share sheet without choosing counts as an error — not one.
     if (!/cancel/i.test(String((err as Error)?.message ?? err))) throw err;
+  }
+}
+
+/** Downloads the version's APK with Android's own download manager (progress
+ * in the top bar too) and opens the "update this app?" screen when done.
+ * `onProgress` gets the percent; rejects if the download fails. */
+export async function downloadAndInstall(version: string, onProgress: (percent: number) => void): Promise<void> {
+  const { id } = await AppUpdate.download({ url: apkUrl(version), version });
+  let stalled = 0;
+  let last = -1;
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 700));
+    const p = await AppUpdate.progress({ id });
+    if (p.status === 'done') { onProgress(100); await AppUpdate.openInstaller({ id }); return; }
+    if (p.status === 'failed') throw new Error(`ההורדה נכשלה (${p.reason})`);
+    onProgress(p.percent);
+    // no progress at all for 2 minutes — give up (the browser is the fallback)
+    stalled = p.percent === last ? stalled + 1 : 0;
+    last = p.percent;
+    if (stalled > 170) throw new Error('ההורדה לא מתקדמת');
   }
 }

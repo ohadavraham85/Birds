@@ -34,7 +34,7 @@ import * as speciesView from './views/species';
 import * as galleryView from './views/gallery';
 import * as settingsView from './views/settings';
 import * as seriesView from './views/series';
-import { isNativeApp, AppUpdate, apkUrl, latestApkVersion } from './lib/native';
+import { isNativeApp, AppUpdate, apkUrl, latestApkVersion, downloadAndInstall } from './lib/native';
 import { setupAppLinks } from './lib/app-links';
 import { startWidgetSync } from './lib/widgets';
 import { startNearbySync } from './lib/nearby-sites';
@@ -413,16 +413,19 @@ async function init(): Promise<void> {
   const updateBtn = document.getElementById('update-banner-btn') as HTMLButtonElement | null;
   updateBtn?.addEventListener('click', () => {
     if (isNativeApp()) {
-      // Downloads the APK and opens Android's "update this app?" screen.
+      // Android's download manager fetches the APK, then the phone's own
+      // "update this app?" screen opens (data stays).
       const url = apkUrl(pendingApkVersion);
       updateBtn.disabled = true;
       updateBtn.textContent = 'מוריד...';
-      void AppUpdate.install({ url })
-        .catch(() => {
-          toast('ההורדה בתוך האפליקציה לא הצליחה — פותח בדפדפן', true, 5000);
+      void downloadAndInstall(pendingApkVersion, (pct) => { updateBtn.textContent = `מוריד... ${pct}%`; })
+        .then(() => { updateBtn.textContent = 'התקנה'; })
+        .catch((err: unknown) => {
+          toast(`${(err as Error).message || 'ההורדה נכשלה'} — פותח את ההורדה בדפדפן`, true, 6000);
           window.location.href = url; // the phone's browser downloads it
+          updateBtn.textContent = 'עדכון';
         })
-        .finally(() => { updateBtn.disabled = false; updateBtn.textContent = 'עדכון'; });
+        .finally(() => { updateBtn.disabled = false; });
       return;
     }
     updateBtn.disabled = true;
