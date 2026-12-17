@@ -36,7 +36,8 @@ import * as settingsView from './views/settings';
 import * as seriesView from './views/series';
 import { isNativeApp, AppUpdate, apkUrl, latestApkVersion, downloadAndInstall } from './lib/native';
 import { setupAppLinks } from './lib/app-links';
-import { startWidgetSync } from './lib/widgets';
+import { startWidgetSync, refreshWidgets } from './lib/widgets';
+import { loadRegionSettings, startRegionAutoSwitch } from './lib/regions';
 import { startNearbySync } from './lib/nearby-sites';
 
 // Calendar is no longer a standalone routable view — it's folded into the
@@ -374,6 +375,7 @@ async function init(): Promise<void> {
 
   hydrateIcons(document.body);
   await seedSpeciesIfEmpty(SPECIES_SEED, SPECIES_SEED_VERSION);
+  await loadRegionSettings();
   await refreshTagsCache();
   await refreshSpeciesDetailsCache();
 
@@ -467,6 +469,13 @@ async function init(): Promise<void> {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => { if (currentView && currentView !== 'form') void VIEWS[currentView]!.activate(); }, 150);
   });
+  // Switching between the Israel and Tanzania species lists redraws the open
+  // screen and the widgets (the form refreshes its own suggestion lists).
+  window.addEventListener('birds:region-changed', () => {
+    if (currentView && currentView !== 'form') void VIEWS[currentView]!.activate();
+    refreshWidgets();
+  });
+  startRegionAutoSwitch();
 
   // A hard refresh always lands on Home — in-session back/forward is the only
   // thing the hash fragment is meant to drive; per-view params (which

@@ -24,9 +24,34 @@ export const GENERAL_GROUPS: readonly { name: string; families: readonly string[
   { name: 'ציפורי שיר נוספות', families: ['ירגזיים', 'רמיזיים', 'גנובתניים', 'בולבוליים', 'ציצניתיים', 'חיוורניתיים', 'סיטיים', 'כותליים', 'טפסיים', 'גדרוניים', 'צופיתיים', 'סתריים'] },
 ];
 
-const groupByFamily = new Map<string, string>(
-  GENERAL_GROUPS.flatMap((g) => g.families.map((f) => [f, g.name] as const)),
-);
+/** Families that only the Tanzania species pack has (data/packs/tanzania.ts),
+ * titled by their English name — placed in the same broad groups. */
+const PACK_FAMILY_GROUPS: Record<string, string> = {
+  'Ostriches': 'עופות קרקע', 'Guineafowl': 'עופות קרקע', 'Buttonquails': 'עופות קרקע',
+  'Turacos': 'יונים, קוקיות ותוכים',
+  'Flufftails': 'עופות מים', 'Finfoots': 'עופות מים',
+  'Jacanas': 'חופמאים',
+  'Southern storm-petrels': 'שחפים ועופות ים',
+  'Shoebill': 'חסידות, אנפות ושקנאים', 'Hamerkop': 'חסידות, אנפות ושקנאים',
+  'Secretarybird': 'דורסי יום',
+  'Mousebirds': 'שלדגים, שרקרקים ונקרים', 'Trogons': 'שלדגים, שרקרקים ונקרים',
+  'Woodhoopoes and scimitarbills': 'שלדגים, שרקרקים ונקרים', 'Ground-hornbills': 'שלדגים, שרקרקים ונקרים',
+  'Hornbills': 'שלדגים, שרקרקים ונקרים', 'African barbets': 'שלדגים, שרקרקים ונקרים', 'Honeyguides': 'שלדגים, שרקרקים ונקרים',
+  'Cuckooshrikes': 'עורבים, חנקנים וזרזירים', 'Wattle-eyes and batises': 'עורבים, חנקנים וזרזירים',
+  'Vangas, helmetshrikes, and allies': 'עורבים, חנקנים וזרזירים', 'Bushshrikes and allies': 'עורבים, חנקנים וזרזירים',
+  'Oxpeckers': 'עורבים, חנקנים וזרזירים',
+  'Monarch flycatchers': 'קיכליים וחטפיתיים', 'Fairy flycatchers': 'קיכליים וחטפיתיים',
+  'Hyliotas': 'סבכיים ושיריות', 'African warblers': 'סבכיים ושיריות', 'Nicators': 'סבכיים ושיריות',
+  'Ground babblers and allies': 'סבכיים ושיריות',
+  'African broadbills': 'ציפורי שיר נוספות', 'Pittas': 'ציפורי שיר נוספות',
+  'White-eyes, yuhinas, and allies': 'ציפורי שיר נוספות', 'Dapple-throat and allies': 'ציפורי שיר נוספות',
+  'Indigobirds': 'פרושים, גיבתונים ודרורים',
+};
+
+const groupByFamily = new Map<string, string>([
+  ...GENERAL_GROUPS.flatMap((g) => g.families.map((f) => [f, g.name] as const)),
+  ...Object.entries(PACK_FAMILY_GROUPS),
+]);
 
 export function generalGroupOf(family: string): string {
   return groupByFamily.get(family) ?? NO_GROUP;

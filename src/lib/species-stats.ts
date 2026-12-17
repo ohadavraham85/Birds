@@ -2,7 +2,8 @@
  * card and "ציפור היום", shared with the Android home-screen widgets
  * (lib/widgets.ts) so both always show the same figures. */
 
-import { listObservations, listSpeciesRows, listLocationRows } from '../db/repository';
+import { listObservations, listLocationRows } from '../db/repository';
+import { listRegionSpeciesRows } from './regions';
 import { speciesStatusTag, isTargetRow } from './species-details-cache';
 import { speciesNames } from './observation';
 import { isInIsrael } from './israel';
@@ -23,7 +24,7 @@ export interface SpeciesStatsInput {
 }
 
 export async function loadSpeciesStatsInput(): Promise<SpeciesStatsInput> {
-  const [observations, speciesRows, locations] = await Promise.all([listObservations(), listSpeciesRows(), listLocationRows()]);
+  const [observations, speciesRows, locations] = await Promise.all([listObservations(), listRegionSpeciesRows(), listLocationRows()]);
   return {
     observations,
     speciesList: speciesRows.map((r) => r.name),

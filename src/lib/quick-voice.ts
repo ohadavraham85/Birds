@@ -11,7 +11,7 @@ import { escapeHtml } from './markdown';
 import { icon, geminiIcon } from './icons';
 import { startDictation, isDictating } from './voice-dictation';
 import { runCommand, getActiveObservation } from './voice-assistant';
-import { listSpecies } from '../db/repository';
+import { listRegionSpecies } from './regions';
 import { parseObservationVoice } from './voice-parse';
 import { navigate } from '../main';
 
@@ -42,7 +42,7 @@ export async function quickVoice(): Promise<void> {
   if (!active && !OPEN_WORDS.test(` ${said} `)) {
     // no open observation: what was said is the place — unless it was birds,
     // then open one right here (by GPS) and add them
-    const birds = parseObservationVoice(said, await listSpecies(), []).species;
+    const birds = parseObservationVoice(said, await listRegionSpecies(), []).species;
     command = birds ? 'תפתח תצפית' : `תפתח תצפית ב${said}`;
     if (birds) {
       await runCommand(command);

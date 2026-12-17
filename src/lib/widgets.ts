@@ -12,6 +12,7 @@ import { entriesOf, entryImages } from './observation';
 import { getImageObjectUrl } from './media';
 import { getSpeciesDetail, speciesStatusTag } from './species-details-cache';
 import { computeSpeciesSets, loadSpeciesStatsInput, pickBirdOfDay } from './species-stats';
+import { regionObservations, activeRegion, speciesTitle, packSpecies } from './regions';
 import { currentPalette } from './theme';
 import { getSetting, onDataChanged, listWaypoints } from '../db/repository';
 import { SPECIES_TAG_LABELS, type Observation, type ObservationImage, type SpeciesTag } from '../types';
@@ -49,7 +50,7 @@ export interface WidgetSnapshot {
   observations: { id: string; title: string; when: string; species: string; active: boolean }[];
   /** "רשימת המינים" — the species seen, most recently seen first, then the
    * rest of the list. */
-  speciesList: { name: string; en: string; badge: string; seen: boolean; status: SpeciesTag; statusLabel: string; target: boolean }[];
+  speciesList: { name: string; label: string; en: string; badge: string; seen: boolean; status: SpeciesTag; statusLabel: string; target: boolean }[];
   /** How many species have each status — on the widget's filter chips. */
   speciesStatusCounts: Record<SpeciesTag | 'all', number>;
   speciesCount: string;
@@ -99,9 +100,14 @@ function sightings(observations: Observation[]): Map<string, { count: number; la
 }
 
 function speciesListFor(all: string[], seen: Map<string, { count: number; last: string }>, manual: Map<string, SpeciesTag>, targets: Set<string>): WidgetSnapshot['speciesList'] {
-  const seenNames = [...seen.keys()].sort((a, b) => (seen.get(a)!.last < seen.get(b)!.last ? 1 : -1));
+  const inList = new Set(all);
+  const seenNames = [...seen.keys()].filter((n) => inList.has(n)).sort((a, b) => (seen.get(a)!.last < seen.get(b)!.last ? 1 : -1));
   const seenSet = new Set(seenNames);
-  const en = (name: string): string => getSpeciesDetail(name).en || '';
+  // in the Tanzania list the English name is the title (label) and the Hebrew, when there is one, goes under it
+  const title = (name: string): { label: string; en: string } => {
+    const t = speciesTitle(name, getSpeciesDetail(name).en);
+    return { label: t.primary, en: t.secondary };
+  };
   // the same status badge as the species tab (lifer = one observation, or set by hand)
   const status = (name: string): { status: SpeciesTag; statusLabel: string; target: boolean } => {
     const tag = speciesStatusTag(seen.get(name)?.count ?? 0, manual.get(name));
@@ -111,10 +117,18 @@ function speciesListFor(all: string[], seen: Map<string, { count: number; last: 
   return [
     ...seenNames.map((name) => {
       const s = seen.get(name)!;
-      return { name, en: en(name), seen: true, badge: `${s.count}× · ${shortDate(s.last)}`, ...status(name) };
+      return { name, ...title(name), seen: true, badge: `${s.count}× · ${shortDate(s.last)}`, ...status(name) };
     }),
-    ...all.filter((n) => !seenSet.has(n)).map((name) => ({ name, en: en(name), seen: false, badge: '', ...status(name) })),
+    ...unseenOrder(all.filter((n) => !seenSet.has(n))).map((name) => ({ name, ...title(name), seen: false, badge: '', ...status(name) })),
   ];
+}
+
+/** Not-yet-seen species: in the Tanzania list the northern circuit's common ones first, in English order. */
+function unseenOrder(list: string[]): string[] {
+  if (activeRegion() !== 'tz') return list;
+  const key = (n: string): string => speciesTitle(n, getSpeciesDetail(n).en).primary;
+  const common = (n: string): number => (packSpecies(n)?.northern ? 0 : 1);
+  return [...list].sort((a, b) => common(a) - common(b) || key(a).localeCompare(key(b)));
 }
 
 function dashboardFor(observations: Observation[], liferCount: number, seenCount: number): WidgetSnapshot['dashboard'] {
@@ -154,8 +168,10 @@ async function mapBaseFor(): Promise<{ base: 'hebrew' | 'hiking' | 'satellite'; 
 
 export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot; birdPhoto: BirdPhoto | null }> {
   const input = await loadSpeciesStatsInput();
-  const sets = computeSpeciesSets(input);
-  const seen = sightings(input.observations);
+  // the species stats follow the active list (Israel / Tanzania); the journal widgets show everything
+  const regional = { ...input, observations: regionObservations(input.observations) };
+  const sets = computeSpeciesSets(regional);
+  const seen = sightings(regional.observations);
   const active = input.observations
     .filter((o) => o.status === 'active')
     .sort((a, b) => ((a.startTime || a.dateTime) < (b.startTime || b.dateTime) ? 1 : -1))[0];
@@ -163,7 +179,7 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
   let birdPhoto: BirdPhoto | null = null;
   let birdSeen = 0;
   if (birdName) {
-    for (const o of input.observations) {
+    for (const o of regional.observations) {
       const entry = entriesOf(o).find((e) => e.species === birdName);
       if (!entry) continue;
       birdSeen++;
@@ -179,8 +195,8 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
       species: speciesLine(active),
     } : null,
     bird: birdName ? {
-      name: birdName,
-      en: getSpeciesDetail(birdName).en,
+      name: activeRegion() === 'tz' ? speciesTitle(birdName, getSpeciesDetail(birdName).en).primary : birdName,
+      en: activeRegion() === 'tz' ? speciesTitle(birdName, getSpeciesDetail(birdName).en).secondary : getSpeciesDetail(birdName).en,
       line: birdSeen ? `נצפה ${birdSeen === 1 ? 'פעם אחת' : `${birdSeen} פעמים`}` : 'עוד לא נצפה',
     } : null,
     observations: [...input.observations]
@@ -190,7 +206,7 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
     speciesList: speciesListFor(sets.all, seen, input.manualTags, input.targets),
     speciesStatusCounts: { all: 0, seen: 0, unseen: 0, target: 0, lifer: 0 },
     speciesCount: `${sets.seen.length} מתוך ${sets.all.length}`,
-    dashboard: dashboardFor(input.observations, sets.lifers.length, sets.seen.length),
+    dashboard: dashboardFor(regional.observations, sets.lifers.length, sets.seen.length),
     map: { caption: '', ...(await mapBaseFor()), focus: null, pins: [] },
     updated: `עודכן ${time(new Date().toISOString())}`,
     theme: (({ card, text, accent, accent2, dark }) => ({ card, text, accent, accent2, dark }))(currentPalette()),

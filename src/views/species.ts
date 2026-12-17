@@ -4,7 +4,7 @@
 
 import { Keyboard } from '@capacitor/keyboard';
 import { isNativeApp } from '../lib/native';
-import { listSpeciesRows, addSpecies, setSpeciesDescription, updateSpeciesDetails, listObservations, listAllMedia, saveMedia, findMediaByHash, getMedia, deleteMediaAndUnlink, removeBrokenObservationImage } from '../db/repository';
+import { addSpecies, setSpeciesDescription, updateSpeciesDetails, listObservations, listAllMedia, saveMedia, findMediaByHash, getMedia, deleteMediaAndUnlink, removeBrokenObservationImage } from '../db/repository';
 import { getSpeciesDetail, getManualSpeciesTag, getCoverPhotoId, speciesStatusTag, isTargetSpecies } from '../lib/species-details-cache';
 import { toast, showImageModal, fmtDateTime, showModal, confirmDialog } from '../lib/ui';
 import { escapeHtml } from '../lib/markdown';
@@ -20,6 +20,7 @@ import { toolsToggleHtml, wireToolsToggle, markToolsFiltered } from '../lib/view
 import { openSpeciesDetailsEditor } from '../lib/species-details-editor';
 import { generalGroupOf, generalGroupRank } from '../data/species-groups';
 import { navigate } from '../main';
+import { listRegionSpeciesRows, activeRegion, isTanzaniaEnabled, setActiveRegion, packSpecies, packBadges, speciesTitle, speciesSearchText, TZ_NORTHERN_COUNT } from '../lib/regions';
 import type { ViewParams } from './view';
 import type { SpeciesDetail, ObservationImage, SpeciesTag } from '../types';
 import { SPECIES_TAG_LABELS } from '../types';
@@ -66,6 +67,8 @@ let sortMode: SortMode = 'general';
 /** 'asc' reproduces each mode's original default ordering; 'desc' reverses it — see the toggle button's dynamic tooltip for what's actually shown. */
 let sortDir: SortDir = 'asc';
 let selectedTags = new Set<string>();
+/** In the Tanzania list: just the northern circuit's common species, or the whole country. */
+let tzScope: 'north' | 'all' = 'north';
 let displayMode: ViewDisplayMode = 'list';
 let openKey: string | null = null;
 let collapsedGroups = new Set<string>();
@@ -100,6 +103,7 @@ export function init(el: HTMLElement): void {
   container = el;
   container.innerHTML = `
     <h2>רשימת המינים</h2>
+    <div class="region-bar" id="sp-region-bar" hidden></div>
     <div class="filter-bar">
       <input type="search" id="sp-q" class="filter-search" placeholder="חיפוש מין (עברית / אנגלית / מדעי / משפחה)...">
       ${toolsToggleHtml('sp-tools-btn')}
@@ -139,6 +143,12 @@ export function init(el: HTMLElement): void {
   qs(container, '#sp-filter-btn').addEventListener('click', openFilterModal);
   wireToolsToggle(container, 'sp-tools-btn');
   qs(container, '#sp-preset-clear').addEventListener('click', () => { presetFilter = null; render(); });
+  qs(container, '#sp-region-bar').addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!btn) return;
+    if (btn.dataset.region) { void setActiveRegion(btn.dataset.region as 'il' | 'tz'); return; } // birds:region-changed re-activates this view
+    if (btn.dataset.scope) { tzScope = btn.dataset.scope as 'north' | 'all'; render(); }
+  });
   qs(container, '#sp-expand-all').addEventListener('click', () => { collapsedGroups = new Set(); render(); });
   qs(container, '#sp-collapse-all').addEventListener('click', () => {
     collapsedGroups = new Set(names.filter(matches).flatMap(groupKeysOf));
@@ -181,7 +191,7 @@ export function setParams(params: ViewParams): void {
 
 export async function activate(): Promise<void> {
   if (focusSearchOnActivate) { focusSearchOnActivate = false; setTimeout(focusSearch, 350); }
-  const rows = await listSpeciesRows();
+  const rows = await listRegionSpeciesRows();
   names = rows.map((r) => r.name);
   descriptions = {};
   for (const r of rows) descriptions[r.name] = r.description || '';
@@ -231,9 +241,14 @@ function detailsFor(name: string): SpeciesDetail {
 function matches(name: string): boolean {
   if (presetFilter && !presetFilter.names.has(name)) return false;
   const q = query.trim().toLowerCase();
+  // the northern-circuit scope applies only while not searching, so a search finds any Tanzanian species
+  if (!q && !presetFilter && activeRegion() === 'tz' && tzScope === 'north') {
+    const p = packSpecies(name);
+    if (p && !p.northern) return false;
+  }
   if (q) {
     const d = detailsFor(name);
-    if (!`${d.he} ${d.en} ${d.sci} ${d.family}`.toLowerCase().includes(q)) return false;
+    if (!`${speciesSearchText(name, d.en, d.sci)} ${d.he} ${d.family}`.toLowerCase().includes(q)) return false;
   }
   if (selectedTags.size) {
     const tags = tagsByName[name] ?? new Set(['(ללא תגית)']);
@@ -244,7 +259,9 @@ function matches(name: string): boolean {
 
 /** Ascending reproduces localeCompare's natural order; descending just flips it — used for both group keys and in-group item order. */
 function sortAlpha(list: string[]): string[] {
-  return [...list].sort((a, b) => (sortDir === 'asc' ? a.localeCompare(b, 'he') : b.localeCompare(a, 'he')));
+  // in the Tanzania list species are titled (and so ordered) by their English name
+  const key = (n: string): string => (activeRegion() === 'tz' ? speciesTitle(n, detailsFor(n).en).primary : n);
+  return [...list].sort((a, b) => (sortDir === 'asc' ? key(a).localeCompare(key(b), 'he') : key(b).localeCompare(key(a), 'he')));
 }
 
 const GROUPED_MODES: readonly SortMode[] = ['general', 'family', 'seen', 'tag', 'details'];
@@ -326,10 +343,12 @@ function render(): void {
     ? (sortDir === 'asc' ? 'מוצג: מהשכיח לנדיר' : 'מוצג: מהנדיר לשכיח')
     : sortDir === 'asc' ? 'מוצג: סדר רגיל' : 'מוצג: סדר הפוך';
 
+  renderRegionBar();
   const list = names.filter(matches);
   const withDetails = names.filter((n) => detailsFor(n).en).length;
-  qs(container, '#sp-summary').textContent =
-    `${names.length} מינים ברשימה · ${withDetails} עם פרטים מלאים` + (query || filterCount || presetFilter ? ` · ${list.length} תואמים לסינון` : '');
+  qs(container, '#sp-summary').textContent = activeRegion() === 'tz'
+    ? `טנזניה · ${names.length.toLocaleString('he-IL')} מינים` + (list.length !== names.length ? ` · מוצגים ${list.length.toLocaleString('he-IL')}` : '')
+    : `${names.length} מינים ברשימה · ${withDetails} עם פרטים מלאים` + (query || filterCount || presetFilter ? ` · ${list.length} תואמים לסינון` : '');
   qs(container, '#sp-preset').hidden = !presetFilter;
   qs(container, '#sp-preset-label').textContent = presetFilter?.label ?? '';
   const searchInput = input(container, '#sp-q');
@@ -579,22 +598,46 @@ function detailsHtml(name: string): string {
         ${n ? `<button class="btn btn-sm btn-primary act-obs" data-name="${escapeHtml(name)}">${icon('list')} הצגת ${n} התצפיות</button>` : ''}
         <button class="btn btn-sm act-report" data-name="${escapeHtml(name)}">${icon('plus')} דיווח תצפית</button>
         <button class="btn btn-sm act-edit-species" data-name="${escapeHtml(name)}">${icon('edit')} עריכת פרטים</button>
-        ${speciesInfoButtonHtml(d.he, d.sci)}
+        ${speciesInfoButtonHtml(d.he || d.en, d.sci)}
       </div>
     </div>`;
 }
 
+/** Endemic / rare / introduced marks of a Tanzania-pack species. */
+function packBadgesHtml(name: string): string {
+  return packBadges(name).map((b) => `<span class="sp-packbadge">${escapeHtml(b)}</span>`).join('');
+}
+
+/** The region bar above the list: Israel / Tanzania, and in Tanzania the northern-circuit scope. */
+function renderRegionBar(): void {
+  const bar = qs(container, '#sp-region-bar');
+  bar.hidden = !isTanzaniaEnabled();
+  if (bar.hidden) return;
+  const tz = activeRegion() === 'tz';
+  bar.innerHTML = `
+    <div class="seg-toggle" role="group" aria-label="רשימה">
+      <button type="button" class="seg-btn${tz ? '' : ' active'}" data-region="il">ישראל</button>
+      <button type="button" class="seg-btn${tz ? ' active' : ''}" data-region="tz">טנזניה</button>
+    </div>
+    ${tz ? `
+    <div class="seg-toggle" role="group" aria-label="היקף">
+      <button type="button" class="seg-btn${tzScope === 'north' ? ' active' : ''}" data-scope="north">מעגל צפוני · ${TZ_NORTHERN_COUNT}</button>
+      <button type="button" class="seg-btn${tzScope === 'all' ? ' active' : ''}" data-scope="all">כל טנזניה</button>
+    </div>` : ''}`;
+}
+
 function cardHtml(name: string): string {
   const d = detailsFor(name);
+  const t = speciesTitle(name, d.en);
   const n = counts[name] || 0;
   const open = openKey === name;
   return `
     <div class="sp-card${open ? ' open' : ''}" data-name="${escapeHtml(name)}">
       <div class="sp-row">
         <div class="sp-main">
-          <span class="sp-he">${escapeHtml(d.he)}</span>
-          ${d.en ? `<span class="sp-en">${escapeHtml(d.en)}</span>` : ''}
-          ${speciesTagBadgeHtml(name)}
+          <span class="sp-he"${activeRegion() === 'tz' ? ' dir="auto"' : ''}>${escapeHtml(t.primary)}</span>
+          ${t.secondary ? `<span class="sp-en"${activeRegion() === 'tz' ? ' dir="auto"' : ''}>${escapeHtml(t.secondary)}</span>` : ''}
+          ${speciesTagBadgeHtml(name)}${packBadgesHtml(name)}
         </div>
         <div class="sp-side">
           ${n ? `<button class="badge badge-link act-obs" data-name="${escapeHtml(name)}" title="הצגת התצפיות של המין">${n} תצפיות ›</button>` : ''}
@@ -609,6 +652,7 @@ function cardHtml(name: string): string {
  * expanded details render inline without disturbing the other tiles' layout. */
 function tileHtml(name: string, mode: ViewDisplayMode): string {
   const d = detailsFor(name);
+  const t = speciesTitle(name, d.en);
   const n = counts[name] || 0;
   const open = openKey === name;
   return `
@@ -617,8 +661,8 @@ function tileHtml(name: string, mode: ViewDisplayMode): string {
       <button type="button" class="sp-tile-head" data-name="${escapeHtml(name)}">
         <div class="sp-tile-media obs-tile-media" data-name="${escapeHtml(name)}">${icon('bird', 'obs-tile-fallback-icon')}</div>
         <div class="sp-tile-info obs-tile-info">
-          <span class="sp-tile-he obs-tile-headline">${escapeHtml(d.he)}</span>
-          ${mode === 'rect' && d.en ? `<span class="obs-tile-meta" dir="ltr">${escapeHtml(d.en)}</span>` : ''}
+          <span class="sp-tile-he obs-tile-headline" dir="auto">${escapeHtml(t.primary)}</span>
+          ${mode === 'rect' && t.secondary ? `<span class="obs-tile-meta" dir="auto">${escapeHtml(t.secondary)}</span>` : ''}
           ${n ? `<span class="obs-tile-meta">${n} תצפיות</span>` : ''}
         </div>
       </button>
@@ -794,7 +838,7 @@ async function onAdd(): Promise<void> {
   const inp = input(container, '#sp-new');
   const name = inp.value.trim();
   if (!name) return;
-  await addSpecies(name);
+  await addSpecies(name, activeRegion() === 'tz' ? 'tz' : undefined);
   inp.value = '';
   openKey = name;
   await activate();

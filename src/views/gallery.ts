@@ -7,7 +7,8 @@
  * לכל תמונה משויכת, ולחיצה ארוכה על תמונה נכנסת לבחירה מרובה כדי לשייך או
  * למחוק כמה תמונות יחד. */
 
-import { listAllMedia, deleteMediaAndUnlink, saveMedia, associateMediaWithObservation, repairStaleOrphanMedia, listObservations, listSpecies, findMediaByHash, getSetting, setSetting } from '../db/repository';
+import { listRegionSpecies } from '../lib/regions';
+import { listAllMedia, deleteMediaAndUnlink, saveMedia, associateMediaWithObservation, repairStaleOrphanMedia, listObservations, findMediaByHash, getSetting, setSetting } from '../db/repository';
 import { getMediaObjectUrl, hashBlob } from '../lib/media';
 import { resolvePhotoDate } from '../lib/exif';
 import { isFirebaseSyncActive, getMediaStorageUsage } from '../firebase/firestore-sync';
@@ -686,7 +687,7 @@ function openSpeciesPicker(target: MediaRecord | string[]): void {
   const ids = Array.isArray(target) ? target : [target.id];
   const currentSpecies = Array.isArray(target) ? undefined : target.species;
   void (async () => {
-    const allSpecies = await listSpecies();
+    const allSpecies = await listRegionSpecies();
     const wrap = document.createElement('div');
     wrap.className = 'gallery-assoc-modal';
     wrap.innerHTML = `

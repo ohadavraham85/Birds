@@ -243,10 +243,10 @@ export async function listSpecies(): Promise<string[]> {
     .sort((a, b) => a.localeCompare(b, 'he'));
 }
 
-export async function addSpecies(name: string): Promise<boolean> {
+export async function addSpecies(name: string, region?: 'tz'): Promise<boolean> {
   name = String(name || '').trim();
   if (!name) return false;
-  const row: SpeciesRow = { name, updatedAt: now(), deleted: false };
+  const row: SpeciesRow = { name, updatedAt: now(), deleted: false, ...(region ? { region } : {}) };
   await db.species.put(row);
   emitChange();
   emitMutation('species', name, 'upsert', row);
@@ -263,6 +263,24 @@ export function getSpeciesRaw(name: string): Promise<SpeciesRow | undefined> {
   return db.species.get(name);
 }
 
+/** Every stored species row, tombstones included (lib/regions.ts needs to know which pack species were deleted). */
+export function listSpeciesRowsWithDeleted(): Promise<SpeciesRow[]> {
+  return db.species.toArray();
+}
+
+/** Set by lib/regions.ts: the region of a species-pack name that has no
+ * stored row yet, so editing it (description, target mark...) can create one. */
+let speciesRowRegion: (name: string) => 'tz' | undefined = () => undefined;
+export function setSpeciesRowRegionResolver(fn: (name: string) => 'tz' | undefined): void { speciesRowRegion = fn; }
+
+/** The stored row to edit — created on the spot for a pack species that doesn't have one yet. */
+async function editableSpeciesRow(name: string): Promise<SpeciesRow | undefined> {
+  const row = await db.species.get(name);
+  if (row) return row;
+  const region = speciesRowRegion(name);
+  return region ? { name, updatedAt: now(), deleted: false, region } : undefined;
+}
+
 /** All non-deleted species rows (with their description), name-sorted. */
 export async function listSpeciesRows(): Promise<SpeciesRow[]> {
   const all = await db.species.toArray();
@@ -272,7 +290,7 @@ export async function listSpeciesRows(): Promise<SpeciesRow[]> {
 }
 
 export async function setSpeciesDescription(name: string, description: string): Promise<void> {
-  const row = await db.species.get(name);
+  const row = await editableSpeciesRow(name);
   if (!row) return;
   row.description = description;
   row.updatedAt = now();
@@ -289,7 +307,7 @@ export async function updateSpeciesDetails(
   name: string,
   fields: { en?: string; sci?: string; family?: string; manualTag?: SpeciesTag | ''; coverPhotoId?: string | ''; target?: boolean },
 ): Promise<void> {
-  const row = await db.species.get(name);
+  const row = await editableSpeciesRow(name);
   if (!row) return;
   if (fields.en !== undefined) row.enOverride = fields.en || undefined;
   if (fields.sci !== undefined) row.sciOverride = fields.sci || undefined;

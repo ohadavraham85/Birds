@@ -2622,3 +2622,9 @@ table.eq-table { min-width: 980px; }
 .chip-btn { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .9rem; cursor: pointer; }
 .chip-btn.on { background: var(--accent-700); border-color: var(--accent-700); color: #fff; }
 .wp-source-line { margin: -4px 0 8px; font-size: .9rem; color: var(--ink-soft); display: flex; align-items: center; gap: 6px; }
+
+/* species packs: Israel / Tanzania switch above the species list */
+.region-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.region-bar .seg-toggle { width: auto; flex: 1 1 220px; }
+.region-bar .seg-btn { padding: 7px 10px; }
+.sp-packbadge { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, #e0a100 18%, transparent); color: var(--ink); margin-inline-start: 4px; vertical-align: middle; }

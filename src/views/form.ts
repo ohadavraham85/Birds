@@ -3,10 +3,11 @@
  * משלו. פרויקט/מיקום נבחרים מרשימה נפתחת עם אפשרות ליצירת ערך חדש. */
 
 import {
-  saveObservation, getObservation, listObservations, listSpecies,
+  saveObservation, getObservation, listObservations,
   saveMedia, getMedia, mediaForObservation, deleteMedia, listLocationRows, listTagRows, addTag, listObserverRows, addObserver, saveTrack, getTrack,
   listSeriesRows, getSeries, lastSeriesForSpecies, onDataChanged,
 } from '../db/repository';
+import { listAllKnownSpecies, listRegionSpecies, regionObservations, packSpecies, resolveSpeciesName, speciesComboOptions, activeRegion } from '../lib/regions';
 import { seriesDayLabel, openCreateSeriesModal } from '../lib/series';
 import { toast, toLocalInputValue, fromLocalInputValue, safeHttpUrl, confirmDialog, showModal } from '../lib/ui';
 import { haptic } from '../lib/haptics';
@@ -158,6 +159,7 @@ export function init(el: HTMLElement): void {
     if (listsRefresh) clearTimeout(listsRefresh);
     listsRefresh = setTimeout(() => { listsRefresh = null; void refreshSuggestionLists(); }, 500);
   });
+  window.addEventListener('birds:region-changed', () => void refreshSuggestionLists());
   container.innerHTML = `
     <div class="form-head">
       <button type="button" class="btn btn-sm" id="back-btn">→ חזרה</button>
@@ -777,12 +779,18 @@ export function setParams(params: ViewParams): void {
  * available (app start, a sync still downloading) doesn't keep empty lists
  * that leave the location picker blank and reject every species typed. */
 async function refreshSuggestionLists(): Promise<void> {
-  speciesCache = await listSpecies();
+  // Any known species is accepted (an old Israeli observation still opens
+  // fine while Tanzania is active), but suggestions come from the active list.
+  speciesCache = await listAllKnownSpecies();
+  const regionList = await listRegionSpecies();
   const all = await listObservations();
   const seen = new Set<string>();
-  for (const o of all) for (const name of speciesNames(o)) seen.add(name);
-  seenSpeciesCache = speciesCache.filter((s) => seen.has(s));
-  speciesSuggestOrder = [...seenSpeciesCache, ...speciesCache.filter((s) => !seen.has(s))];
+  for (const o of regionObservations(all)) for (const name of speciesNames(o)) seen.add(name);
+  seenSpeciesCache = regionList.filter((s) => seen.has(s));
+  // in Tanzania, the northern circuit's common species come right after the ones already seen there
+  const common = (s: string): boolean => !!packSpecies(s)?.northern;
+  const rest = regionList.filter((s) => !seen.has(s));
+  speciesSuggestOrder = [...seenSpeciesCache, ...rest.filter(common), ...rest.filter((s) => !common(s))];
   availableTags = await listTagRows();
   availableObservers = await listObserverRows();
   const savedLocationRows = await listLocationRows();
@@ -1529,7 +1537,10 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
     // "עיט זרעים") — reject it immediately here rather than only at save
     // time, so it's never left sitting in the row looking accepted.
     const typed = spInput.value.trim();
-    if (typed && !speciesCache.includes(typed)) {
+    // an English / scientific name (or another case) of a known species → its name in the list
+    const resolved = resolveSpeciesName(typed, speciesCache);
+    if (resolved && resolved !== typed) spInput.value = resolved;
+    if (typed && !resolved) {
       spInput.value = '';
       toast(`"${typed}" אינו ברשימת המינים — בחרו מין מהרשימה (ניתן להוסיף בטאב "מינים")`, true, 5000);
       updateSpeciesCountBadge();
@@ -1574,7 +1585,7 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
     spInput,
     row.querySelector<HTMLElement>('.sp-combo .combo-list')!,
     () => speciesSuggestOrder,
-    { getDefault: () => seenSpeciesCache, onSelect: () => { if (!maybeMergeDuplicateSpecies()) maybeDropNewSpeciesPin(); updateSpeciesCountBadge(); } },
+    { ...speciesComboOptions(), getDefault: () => (seenSpeciesCache.length || activeRegion() !== 'tz' ? seenSpeciesCache : speciesSuggestOrder), onSelect: () => { if (!maybeMergeDuplicateSpecies()) maybeDropNewSpeciesPin(); updateSpeciesCountBadge(); } },
   );
 
   const fileInput = row.querySelector<HTMLInputElement>('.sp-file')!;
@@ -1770,6 +1781,8 @@ async function onSave(e: Event): Promise<void> {
       mediaLink,
       observers: [...selectedObservers],
       seriesId: linkedSeriesId || undefined,
+      // a new observation logged while the Tanzania list is active (matters only without a point)
+      ...(!prev && activeRegion() === 'tz' ? { region: 'tz' as const } : {}),
       deleted: false,
       updatedAt: '',
     };

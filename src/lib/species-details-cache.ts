@@ -6,6 +6,7 @@
 
 import { listSpeciesRows, onDataChanged } from '../db/repository';
 import { SPECIES_DETAILS } from '../data/species-data';
+import { packDetail } from './regions';
 import type { SpeciesDetail, SpeciesRow, SpeciesTag } from '../types';
 
 let cache = new Map<string, SpeciesRow>();
@@ -13,7 +14,7 @@ let cache = new Map<string, SpeciesRow>();
 /** The bundled reference data for a species, with any user-set overrides
  * (English/scientific/family name) applied on top. */
 export function getSpeciesDetail(name: string): SpeciesDetail {
-  const base = SPECIES_DETAILS[name] || { he: name, en: '', sci: '', family: '' };
+  const base = SPECIES_DETAILS[name] || packDetail(name) || { he: name, en: '', sci: '', family: '' };
   const row = cache.get(name);
   if (!row) return base;
   return {

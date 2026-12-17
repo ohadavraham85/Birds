@@ -59,6 +59,9 @@ export interface Observation {
    * 'completed' once closed. Absent on ordinary observations. At most one is
    * active at a time. */
   status?: 'active' | 'completed';
+  /** 'tz' — logged while the Tanzania list was active. Only matters for an
+   * observation without a point; with one, its point decides (lib/regions.ts). */
+  region?: 'tz';
   /** When an ongoing observation was opened / closed (ISO), and the minutes
    * between them — set on close. */
   startTime?: string;
@@ -103,6 +106,9 @@ export interface SpeciesRow {
    * both seen and a target). Older data marked targets with
    * manualTag 'target' instead; that still counts (isTargetSpecies). */
   target?: boolean;
+  /** 'tz' — belongs to the Tanzania species pack's list (lib/regions.ts),
+   * not the Israeli one: a pack species' row, or one added while Tanzania was active. */
+  region?: 'tz';
   /** The `ObservationImage.localId`/`MediaRecord.id` of the photo hand-picked
    * to represent this species on its closed card/tile — set by clicking a
    * photo's star in the species detail gallery. Absent means auto-pick the

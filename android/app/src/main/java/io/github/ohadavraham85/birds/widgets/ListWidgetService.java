@@ -56,14 +56,15 @@ public class ListWidgetService extends RemoteViewsService {
                     JSONObject s = list.optJSONObject(i);
                     if (s == null || !SpeciesListWidget.matches(filter, s)) continue;
                     Row r = new Row();
-                    r.title = s.optString("name");
-                    r.sub = s.optString("en"); // English name under the Hebrew one
+                    // "label" is how it's titled (English first in the Tanzania list); "name" is the species' key
+                    r.title = s.optString("label", s.optString("name"));
+                    r.sub = s.optString("en"); // the other name under it
                     r.extra = s.optString("badge");
                     r.dim = !s.optBoolean("seen");
                     // a target species shows in the target color, whatever its status
                     r.status = s.optBoolean("target") ? "target" : s.optString("status");
                     r.statusLabel = s.optString("statusLabel");
-                    r.link = "birds://species?name=" + BaseWidget.enc(r.title);
+                    r.link = "birds://species?name=" + BaseWidget.enc(s.optString("name"));
                     rows.add(r);
                 }
             } else {

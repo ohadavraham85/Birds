@@ -7,7 +7,8 @@
 import { showModal, toast, confirmDialog, fmtDateTime } from './ui';
 import { escapeHtml } from './markdown';
 import { icon } from './icons';
-import { listSpecies, saveWaypoint, deleteWaypoint, listWaypoints } from '../db/repository';
+import { listRegionSpecies, speciesComboOptions } from './regions';
+import { saveWaypoint, deleteWaypoint, listWaypoints } from '../db/repository';
 import { refreshWidgets } from './widgets';
 import { navigate } from '../main';
 import { wireCombo } from './combo';
@@ -29,7 +30,7 @@ export function waypointSourceLine(w: Waypoint): string {
 /** New (point only) or existing waypoint. `draft` pre-fills a new one (a
  * shared location: the shared text as the note, the app it came from). */
 export async function openWaypointEditor(point: { lat: number; lng: number }, existing?: Waypoint, draft: { note?: string; source?: WaypointSource } = {}): Promise<void> {
-  const species = await listSpecies();
+  const species = await listRegionSpecies();
   const reporters = [...new Set((await listWaypoints()).map((w) => w.reporter || '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'he'));
   const source = existing?.source ?? draft.source ?? '';
   const box = document.createElement('div');
@@ -74,7 +75,7 @@ export async function openWaypointEditor(point: { lat: number; lng: number }, ex
   const speciesEl = box.querySelector<HTMLInputElement>('#wp-species')!;
   // a search box: the list shows only what matches what's typed (nothing
   // until typing starts, instead of hundreds of species to scroll through)
-  wireCombo(speciesEl, box.querySelector<HTMLElement>('#wp-species-list')!, () => species, { getDefault: () => [] });
+  wireCombo(speciesEl, box.querySelector<HTMLElement>('#wp-species-list')!, () => species, { ...speciesComboOptions(), getDefault: () => [] });
   wireCombo(box.querySelector<HTMLInputElement>('#wp-reporter')!, box.querySelector<HTMLElement>('#wp-reporter-list')!, () => reporters);
   let chosenSource = source as WaypointSource | '';
   const otherEl = box.querySelector<HTMLInputElement>('#wp-source-other')!;

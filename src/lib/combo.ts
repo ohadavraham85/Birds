@@ -13,6 +13,10 @@ export interface ComboOptions {
   onSelect?: (value: string) => void;
   /** Replaces the ▾ button's inline open/close with a custom picker. */
   onToggle?: () => void;
+  /** Text a suggestion is matched against (case-insensitive) — e.g. a species' every name. Default: the suggestion itself. */
+  searchText?: (s: string) => string;
+  /** How a suggestion is shown in the list (picking it still puts the suggestion itself in the field). */
+  label?: (s: string) => string;
 }
 
 export function wireCombo(inp: HTMLInputElement, list: HTMLElement, getSuggestions: () => string[], opts: ComboOptions = {}): void {
@@ -32,7 +36,10 @@ export function wireCombo(inp: HTMLInputElement, list: HTMLElement, getSuggestio
     if (showAll) matches = getSuggestions();
     else if (!q) matches = opts.getDefault ? opts.getDefault() : getSuggestions();
     else {
-      matches = getSuggestions().filter((s) => (matchMode === 'prefix' ? String(s).startsWith(q) : String(s).includes(q)));
+      const ql = q.toLowerCase();
+      matches = opts.searchText
+        ? getSuggestions().filter((s) => opts.searchText!(s).toLowerCase().includes(ql))
+        : getSuggestions().filter((s) => (matchMode === 'prefix' ? String(s).startsWith(q) : String(s).includes(q)));
       // Tapping a field that already holds a value (e.g. a restored draft's
       // "מורדות נחל יששכר") would otherwise filter down to nothing, or just
       // that same value, and the list would never open — show everything.
@@ -42,7 +49,7 @@ export function wireCombo(inp: HTMLInputElement, list: HTMLElement, getSuggestio
     hlIndex = -1;
     if (!matches.length) { list.hidden = true; return; }
     list.innerHTML = matches
-      .map((s) => `<button type="button" data-name="${escapeHtml(s)}">${highlight(s, showAll ? '' : q)}</button>`)
+      .map((s) => `<button type="button" data-name="${escapeHtml(s)}"${opts.label ? ' dir="auto"' : ''}>${highlight(opts.label ? opts.label(s) : s, showAll ? '' : q)}</button>`)
       .join('');
     cancelBlurClose();
     if (list.hidden) openedAt = Date.now();

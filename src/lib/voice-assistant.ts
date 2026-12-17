@@ -15,7 +15,8 @@
  * filter, the matching observations are picked here, and Gemini writes the
  * answer from just those rows. */
 
-import { listObservations, saveObservation, deleteObservation, listSpecies, listLocationRows } from '../db/repository';
+import { listObservations, saveObservation, deleteObservation, listLocationRows } from '../db/repository';
+import { listRegionSpecies, activeRegion } from './regions';
 import { entriesOf } from './observation';
 import { parseObservationVoice } from './voice-parse';
 import { geminiJson, geminiText } from './gemini';
@@ -182,6 +183,7 @@ async function openObservation(locationName: string, locations: LocationRow[]): 
     startTime: now,
     status: 'active',
     locationName,
+    ...(activeRegion() === 'tz' ? { region: 'tz' as const } : {}),
     lat: point?.lat ?? null,
     lng: point?.lng ?? null,
     project: '',
@@ -334,7 +336,7 @@ function localInterpretation(text: string, species: string[], locations: string[
 }
 
 export async function runCommand(text: string): Promise<AssistantResult> {
-  const [species, locations, active] = await Promise.all([listSpecies(), listLocationRows(), getActiveObservation()]);
+  const [species, locations, active] = await Promise.all([listRegionSpecies(), listLocationRows(), getActiveObservation()]);
   const local = localInterpretation(text, species, locations.map((l) => l.name), active);
   if (local) return applyInterpretation(local, text, species, locations, active);
   const nowIso = new Date().toISOString();

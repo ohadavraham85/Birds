@@ -6,7 +6,8 @@
  * ולחיצה על כל נתון שמפנה ליומן/ללוח השנה המסונן. חוזרים למסך הזה תמיד
  * באותו מצב סינון/גרפים וגלילה שהיו כשיצאת ממנו (למשל אחרי לחיצה על גרף). */
 
-import { listObservations, listSpeciesRows, listAllMedia, listLocationRows, getSetting, setSetting } from '../db/repository';
+import { listObservations, listAllMedia, listLocationRows, getSetting, setSetting } from '../db/repository';
+import { listRegionSpeciesRows, regionObservations, activeRegion } from '../lib/regions';
 import { getSpeciesDetail, isTargetRow } from '../lib/species-details-cache';
 import { speciesNames, speciesLabel, entriesOf, entryImages } from '../lib/observation';
 import { getImageObjectUrl } from '../lib/media';
@@ -67,7 +68,7 @@ export function init(el: HTMLElement): void {
 
 export async function activate(): Promise<void> {
   allObservations = await listObservations();
-  const speciesRows = await listSpeciesRows();
+  const speciesRows = await listRegionSpeciesRows();
   speciesMasterList = speciesRows.map((r) => r.name);
   manualTags = new Map(speciesRows.flatMap((r) => (r.manualTag ? [[r.name, r.manualTag] as const] : [])));
   targets = new Set(speciesRows.filter(isTargetRow).map((r) => r.name));
@@ -280,7 +281,7 @@ function whereObserved(o: Observation): 'israel' | 'abroad' | 'unknown' {
 }
 
 function speciesSets(): Record<SpeciesSetKey, string[]> {
-  return computeSpeciesSets({ observations: allObservations, speciesList: speciesMasterList, manualTags, targets, locationPoints });
+  return computeSpeciesSets({ observations: regionObservations(allObservations), speciesList: speciesMasterList, manualTags, targets, locationPoints });
 }
 
 function mySpeciesHtml(): string {
@@ -297,7 +298,7 @@ function mySpeciesHtml(): string {
     </button>`;
   return `
     <div class="stat-card my-species">
-      <div class="stat-card-head"><h3>${icon('binoculars')} המינים שלי</h3></div>
+      <div class="stat-card-head"><h3>${icon('binoculars')} המינים שלי${activeRegion() === 'tz' ? ' · טנזניה' : ''}</h3></div>
       <button type="button" class="my-sp-main" data-sp-set="seen">
         <span class="my-sp-main-text"><b>${n(sets.seen.length)}</b> מינים נצפו <span class="my-sp-of">מתוך ${n(sets.all.length)} ברשימה</span></span>
         <span class="my-sp-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></span>
@@ -307,7 +308,7 @@ function mySpeciesHtml(): string {
         ${tile('all', 'מינים ברשימה', 'list')}
         ${tile('target', 'מיני מטרה', 'target')}
         ${tile('lifers', 'לייפרים', 'star')}
-        ${tile('foreign', 'לא מהארץ', 'globe')}
+        ${activeRegion() === 'tz' ? '' : tile('foreign', 'לא מהארץ', 'globe')}
       </div>
     </div>`;
 }

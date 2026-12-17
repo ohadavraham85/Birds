@@ -1,8 +1,9 @@
 /* views/table.ts — רשימת התצפיות: סינון (חיפוש + מין + תגית + טווח תאריכים),
  * מיון לפי עמודה, קיבוץ (תגית / מין), סימון מרובה, וייצוא Excel/PDF. */
 
+import { listAllKnownSpecies } from '../lib/regions';
 import {
-  listObservations, deleteObservation, saveObservation, listSpecies, addSpecies,
+  listObservations, deleteObservation, saveObservation, addSpecies,
 } from '../db/repository';
 import { toast, fmtDateTime, fmtCoords, confirmDialog, withBusyButton } from '../lib/ui';
 import { pickLocation } from '../lib/location-picker';
@@ -449,7 +450,7 @@ async function onImportCsv(e: Event): Promise<void> {
   const map: HeaderMap = mapHeaders(rows[0]!);
   if (!('species' in map)) { toast('לא נמצאה עמודת "מין הציפור" בקובץ (species / מין)', true, 5000); return; }
 
-  const known = new Set(await listSpecies());
+  const known = new Set(await listAllKnownSpecies());
   let imported = 0;
   let newSpecies = 0;
   const val = (r: string[], f: CsvField): string => (map[f] != null ? String(r[map[f]!] ?? '').trim() : '');

@@ -1,8 +1,9 @@
 /* views/settings.ts — הגדרות: מסך קטגוריות (עיצוב / סנכרון וגיבוי / רשימות /
  * ייבוא תמונות / התראות / נתונים מקומיים), כל קטגוריה נפתחת כמסך משלה. */
 
+import { listAllKnownSpecies, listRegionSpeciesRows, isTanzaniaEnabled, setTanzaniaEnabled, activeRegion, setActiveRegion, isRegionAutoSwitch, setRegionAutoSwitch, TZ_SPECIES_COUNT, TZ_NORTHERN_COUNT, TZ_SHARED_COUNT, type Region } from '../lib/regions';
 import {
-  listSpecies, addSpecies, deleteSpecies, listSpeciesRows,
+  addSpecies, deleteSpecies,
   listLocationRows, addLocation, updateLocationCoords, deleteLocation, seedLocationsFromObservations,
   listTagRows, addTag, updateTag, deleteTag,
   listObserverRows, addObserver, deleteObserver,
@@ -85,7 +86,7 @@ let photoImportObsCache: Observation[] = [];
 
 /* ---------- category menu ---------- */
 
-type SettingsCategory = 'appearance' | 'sync' | 'assistant' | 'lists' | 'equipment' | 'photos' | 'notifications' | 'widgets' | 'files' | 'security' | 'data';
+type SettingsCategory = 'appearance' | 'sync' | 'assistant' | 'lists' | 'packs' | 'equipment' | 'photos' | 'notifications' | 'widgets' | 'files' | 'security' | 'data';
 let activeCategory: SettingsCategory | null = null;
 
 const CATEGORY_META: Record<SettingsCategory, { icon: IconName; title: string; subtitle: string }> = {
@@ -93,6 +94,7 @@ const CATEGORY_META: Record<SettingsCategory, { icon: IconName; title: string; s
   sync: { icon: 'cloud', title: 'סנכרון וגיבוי', subtitle: 'סנכרון לענן (Firebase), גיבוי ושחזור' },
   assistant: { icon: 'sparkles', title: 'עוזר קולי', subtitle: 'מפתח Gemini לפתיחת תצפית, הוספת ציפורים ושאלות בקול' },
   lists: { icon: 'list', title: 'ניהול רשימות', subtitle: 'מינים, מיקומים, תגיות וצופים' },
+  packs: { icon: 'globe', title: 'חבילות מינים', subtitle: 'רשימת מינים לטיול בחו״ל: טנזניה' },
   equipment: { icon: 'binoculars', title: 'מלאי ציוד', subtitle: 'מצלמות, עדשות, משקפות וציוד נלווה — סינון וייצוא' },
   photos: { icon: 'camera', title: 'ייבוא תמונות', subtitle: 'שיוך תמונות לתצפיות לפי תאריך' },
   notifications: { icon: 'bell', title: 'התראות', subtitle: 'תזכורות נדידה, "בתאריך הזה" וחוסר פעילות' },
@@ -181,6 +183,7 @@ export async function activate(): Promise<void> {
     ${activeCategory === 'notifications' ? notificationsHtml(notifSupported, notifPermission, notifEnabled, notifMigration, notifOnThisDay, notifInactivity) : ''}
     ${activeCategory === 'widgets' ? '<div class="settings-card" id="s-widgets">בודק...</div>' : ''}
     ${activeCategory === 'lists' ? listsHtml() : ''}
+    ${activeCategory === 'packs' ? packsHtml() : ''}
     ${activeCategory === 'equipment' ? equipmentHtml() : ''}
     ${activeCategory === 'photos' ? photosHtml() : ''}
     ${activeCategory === 'files' ? filesHtml() : ''}
@@ -196,6 +199,7 @@ export async function activate(): Promise<void> {
   if (activeCategory === 'notifications' && notifSupported) wireNotifications();
   if (activeCategory === 'widgets') void renderWidgetsCard();
   if (activeCategory === 'lists') wireLists();
+  if (activeCategory === 'packs') wirePacks();
   if (activeCategory === 'equipment') wireEquipment(container);
   if (activeCategory === 'photos') wirePhotos();
   if (activeCategory === 'files') wireFiles();
@@ -1030,6 +1034,50 @@ function wireSecurity(): void {
 
 /* ---------- נתונים מקומיים ---------- */
 
+/* ---------- species packs ---------- */
+
+function packsHtml(): string {
+  const on = isTanzaniaEnabled();
+  const tz = activeRegion() === 'tz';
+  const n = (v: number): string => v.toLocaleString('he-IL');
+  return `
+    <div class="settings-card">
+      <h3 style="margin-top:0">${icon('globe')} טנזניה</h3>
+      <p class="hint">
+        ${n(TZ_SPECIES_COUNT)} מינים לפי Avibase, בשמות של Clements 2022.
+        ${n(TZ_NORTHERN_COUNT)} מסומנים כנפוצים במעגל הצפוני (סרנגטי, נגורונגורו, טרנגירה, מניארה, ארושה). את הסימון הזה הכנתי אני, והוא לא חלק מהרשימה הרשמית.
+        ${n(TZ_SHARED_COUNT)} מינים קיימים גם ברשימה הישראלית, ולכן הם מופיעים גם בשם העברי ומשתפים את התצפיות שכבר יש לך. לשאר אין שם עברי מקובל, והם מופיעים בשם האנגלי.
+      </p>
+      <label class="notif-toggle-row"><span>הפעלת חבילת טנזניה</span><input type="checkbox" id="s-pack-tz" ${on ? 'checked' : ''}></label>
+      ${on ? `
+        <p class="hint" style="margin:12px 0 6px">רשימה פעילה</p>
+        <div>
+          <div class="seg-toggle" role="group" aria-label="רשימה פעילה" style="max-width:260px">
+            <button type="button" class="seg-btn${tz ? '' : ' active'}" data-region="il">ישראל</button>
+            <button type="button" class="seg-btn${tz ? ' active' : ''}" data-region="tz">טנזניה</button>
+          </div>
+        </div>
+        <label class="notif-toggle-row"><span>מעבר אוטומטי לפי המיקום (כשהאפליקציה נפתחת בטנזניה או בישראל)</span><input type="checkbox" id="s-pack-auto" ${isRegionAutoSwitch() ? 'checked' : ''}></label>
+        <p class="hint">
+          כשטנזניה פעילה, מיני טנזניה מופיעים בלשונית המינים, בטופס התצפית, בעוזר הקולי, בכרטיס "המינים שלי" ובווידג'טים, והשם האנגלי מופיע ראשון.
+          תצפיות שנרשמו בטנזניה נספרות בנפרד, והסטטיסטיקה מישראל לא משתנה. אפשר לעבור בין הרשימות גם בראש לשונית המינים.
+        </p>` : ''}
+    </div>`;
+}
+
+function wirePacks(): void {
+  qs(container, '#s-pack-tz').addEventListener('change', (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    void setTanzaniaEnabled(on).then(() => { toast(on ? 'חבילת טנזניה הופעלה' : 'חבילת טנזניה כובתה'); void activate(); });
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-region]').forEach((b) => b.addEventListener('click', () => {
+    void setActiveRegion(b.dataset.region as Region).then(() => void activate());
+  }));
+  container.querySelector<HTMLInputElement>('#s-pack-auto')?.addEventListener('change', (e) => {
+    void setRegionAutoSwitch((e.target as HTMLInputElement).checked);
+  });
+}
+
 function dataHtml(obsCount: number, version: string): string {
   return `
     <div class="settings-card">
@@ -1073,7 +1121,7 @@ function pickedCanonical(dupeListSelector: string, idx: number, group: Duplicate
 /* ---------- species list management ---------- */
 
 async function renderSpeciesManageList(): Promise<void> {
-  const allRows = await listSpeciesRows();
+  const allRows = await listRegionSpeciesRows('il'); // the Israeli list — a species pack isn't managed here
   const q = speciesSearchQuery.trim().toLowerCase();
   const rows = q ? allRows.filter((r) => r.name.toLowerCase().includes(q)) : allRows;
   const el = container.querySelector<HTMLElement>('#s-species-list');
@@ -1741,7 +1789,7 @@ async function onImportCsv(e: Event): Promise<void> {
   const map: HeaderMap = mapHeaders(rows[0]!);
   if (!('species' in map)) { toast('לא נמצאה עמודת "מין הציפור" בקובץ (species / מין)', true, 5000); return; }
 
-  const known = new Set(await listSpecies());
+  const known = new Set(await listAllKnownSpecies());
   let imported = 0;
   let newSpecies = 0;
   const val = (r: string[], f: CsvField): string => (map[f] != null ? String(r[map[f]!] ?? '').trim() : '');
