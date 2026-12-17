@@ -2628,3 +2628,12 @@ table.eq-table { min-width: 980px; }
 .region-bar .seg-toggle { width: auto; flex: 1 1 220px; }
 .region-bar .seg-btn { padding: 7px 10px; }
 .sp-packbadge { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, #e0a100 18%, transparent); color: var(--ink); margin-inline-start: 4px; vertical-align: middle; }
+/* abundance rating of a Tanzania-pack species (from eBird record counts) */
+.sp-abund { display: inline-block; font-size: .72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-inline-start: 4px; vertical-align: middle; color: #fff; }
+.sp-abund-vcommon { background: #1e8a4c; }
+.sp-abund-common { background: #4caf50; }
+.sp-abund-uncommon { background: #d39a00; }
+.sp-abund-rare { background: #e0661b; }
+.sp-abund-vrare { background: #c62828; }
+.sp-abund-vagrant { background: #7b4fb0; }
+.sp-abund-none { background: #8a8f98; }

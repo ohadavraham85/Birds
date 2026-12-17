@@ -33,18 +33,35 @@ export interface PackSpecies {
   family: string;
   /** Hebrew name, when the species is on the Israeli list too. */
   he: string;
-  /** Common on the northern circuit (Serengeti, Ngorongoro, Tarangire, Manyara, Arusha). */
+  /** Reported on the northern circuit (Serengeti, Ngorongoro, Tarangire, Manyara, Arusha) — 100+ eBird records there. */
   northern: boolean;
   accidental: boolean;
   endemic: boolean;
   introduced: boolean;
+  /** eBird records (via GBIF, 2000 on) in all of Tanzania / in the northern circuit. */
+  tzRecords: number;
+  northRecords: number;
 }
+
+/** How often a species is reported — from its eBird record count. */
+export type Abundance = 'vcommon' | 'common' | 'uncommon' | 'rare' | 'vrare' | 'vagrant' | 'none';
+export const ABUNDANCE_LABELS: Record<Abundance, string> = {
+  vcommon: 'נפוץ מאוד', common: 'נפוץ', uncommon: 'לא נפוץ', rare: 'נדיר', vrare: 'נדיר מאוד', vagrant: 'מזדמן', none: 'לא דווח באזור',
+};
+/** Display order, most common first. */
+export const ABUNDANCE_ORDER: Abundance[] = ['vcommon', 'common', 'uncommon', 'rare', 'vrare', 'vagrant', 'none'];
+/** Record-count cut-offs for very common / common / uncommon / rare. The
+ * northern circuit holds ~70% of Tanzania's records, so its cut-offs are lower. */
+const CUTOFFS = { all: [5000, 1000, 150, 10], north: [3500, 700, 100, 7] } as const;
+
+export type TzScope = 'north' | 'all';
 
 const TZ: PackSpecies[] = TZ_SPECIES
   .filter(([, , , flags]) => !flags.includes('H')) // hypothetical — not actually recorded
-  .map(([en, sci, fam, flags, he]) => ({
+  .map(([en, sci, fam, flags, he, tzRecords, northRecords]) => ({
     name: he || en, en, sci, family: TZ_FAMILIES[fam] ?? '', he,
     northern: flags.includes('N'), accidental: flags.includes('A'), endemic: flags.includes('E'), introduced: flags.includes('I'),
+    tzRecords, northRecords,
   }));
 const tzByName = new Map(TZ.map((s) => [s.name, s]));
 /** Pack species that aren't on the Israeli list (known by their English name). */
@@ -226,13 +243,24 @@ export function speciesComboOptions(): { searchText?: (s: string) => string; lab
   };
 }
 
+/** A pack species' abundance in the northern circuit or all of Tanzania, from its eBird record count. */
+export function packAbundance(name: string, scope: TzScope): { level: Abundance; label: string; records: number } | null {
+  const p = packSpecies(name);
+  if (!p) return null;
+  const records = scope === 'north' ? p.northRecords : p.tzRecords;
+  const [vc, c, u, r] = CUTOFFS[scope];
+  const level: Abundance = scope === 'north' && records === 0 ? 'none'
+    : p.accidental && records < r ? 'vagrant'
+    : records >= vc ? 'vcommon' : records >= c ? 'common' : records >= u ? 'uncommon' : records >= r ? 'rare' : 'vrare';
+  return { level, label: ABUNDANCE_LABELS[level], records };
+}
+
 /** Short marks shown next to a pack species (endemic, rare...). */
 export function packBadges(name: string): string[] {
   const p = packSpecies(name);
   if (!p) return [];
   const out: string[] = [];
   if (p.endemic) out.push('אנדמי לטנזניה');
-  if (p.accidental) out.push('נדיר');
   if (p.introduced) out.push('הובא ע״י האדם');
   return out;
 }
