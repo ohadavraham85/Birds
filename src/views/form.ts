@@ -7,7 +7,7 @@ import {
   saveMedia, getMedia, mediaForObservation, deleteMedia, listLocationRows, listTagRows, addTag, listObserverRows, addObserver, saveTrack, getTrack,
   listSeriesRows, getSeries, lastSeriesForSpecies, onDataChanged,
 } from '../db/repository';
-import { listAllKnownSpecies, listRegionSpecies, regionObservations, packSpecies, resolveSpeciesName, speciesComboOptions, activeRegion } from '../lib/regions';
+import { listAllKnownSpecies, listRegionSpecies, regionObservations, packSpecies, resolveSpeciesName, speciesComboOptions, activeRegion, ensureTanzaniaTags } from '../lib/regions';
 import { seriesDayLabel, openCreateSeriesModal } from '../lib/series';
 import { toast, toLocalInputValue, fromLocalInputValue, safeHttpUrl, confirmDialog, showModal } from '../lib/ui';
 import { haptic } from '../lib/haptics';
@@ -159,7 +159,13 @@ export function init(el: HTMLElement): void {
     if (listsRefresh) clearTimeout(listsRefresh);
     listsRefresh = setTimeout(() => { listsRefresh = null; void refreshSuggestionLists(); }, 500);
   });
-  window.addEventListener('birds:region-changed', () => void refreshSuggestionLists());
+  window.addEventListener('birds:region-changed', () => void (async () => {
+    // a new observation that still has its starting tags switches to the other region's ones
+    const before = startingTags;
+    await refreshSuggestionLists();
+    await loadStartingTags();
+    if (!editId && sameSet(selectedTags, before)) { selectedTags = new Set(startingTags); renderTagPicker(); }
+  })());
   container.innerHTML = `
     <div class="form-head">
       <button type="button" class="btn btn-sm" id="back-btn">→ חזרה</button>
@@ -819,6 +825,7 @@ export async function activate(): Promise<void> {
   }
 
   await ensureDefaultTag();
+  await loadStartingTags();
   // A resumed draft locates (if it still needs to) only after it's restored —
   // otherwise this fix would race the draft's own point and location name.
   const resuming = resumeDraftRequested && !!resumeDraftId;
@@ -881,6 +888,18 @@ async function attachPrefillMedia(mediaId: string): Promise<void> {
   scheduleDraftSave();
 }
 
+/** The tags a new observation starts with: "כללי", or in Tanzania "חו״ל" and "טנזניה". */
+let startingTags: string[] = [];
+async function loadStartingTags(): Promise<void> {
+  if (activeRegion() === 'tz') {
+    startingTags = await ensureTanzaniaTags();
+    availableTags = await listTagRows();
+  } else {
+    startingTags = availableTags.some((t) => t.name === DEFAULT_TAG_NAME) ? [DEFAULT_TAG_NAME] : [];
+  }
+}
+const sameSet = (a: Set<string>, b: string[]): boolean => a.size === b.length && b.every((x) => a.has(x));
+
 /** Creates the default "כללי" tag once per household, if it doesn't exist
  * yet — never overwrites an existing one (so a user who recolors/renames it
  * isn't fought on every new observation). */
@@ -899,7 +918,7 @@ function resetForm(locate = true): void {
   setEntries([{ species: '', quantity: 0 }]);
   qs(container, '#form-title').textContent = 'תצפית חדשה';
   qs(container, '#save-btn').innerHTML = `${icon('save')} שמירת התצפית`;
-  selectedTags = new Set(availableTags.some((t) => t.name === DEFAULT_TAG_NAME) ? [DEFAULT_TAG_NAME] : []);
+  selectedTags = new Set(startingTags);
   renderTagPicker();
   selectedObservers = new Set();
   renderObserverPicker();

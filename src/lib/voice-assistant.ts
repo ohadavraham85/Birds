@@ -16,7 +16,7 @@
  * answer from just those rows. */
 
 import { listObservations, saveObservation, deleteObservation, listLocationRows } from '../db/repository';
-import { listRegionSpecies, activeRegion } from './regions';
+import { listRegionSpecies, activeRegion, ensureTanzaniaTags } from './regions';
 import { entriesOf } from './observation';
 import { parseObservationVoice } from './voice-parse';
 import { geminiJson, geminiText } from './gemini';
@@ -177,6 +177,8 @@ async function openObservation(locationName: string, locations: LocationRow[]): 
   const gps = await currentPosition();
   const saved = locations.find((l) => l.name === locationName && l.lat != null && l.lng != null);
   const point = gps ?? (saved ? { lat: saved.lat!, lng: saved.lng! } : null);
+  // in Tanzania a new observation is tagged "חו״ל" and "טנזניה"
+  const tzTags = activeRegion() === 'tz' ? await ensureTanzaniaTags() : [];
   return {
     id: crypto.randomUUID(),
     dateTime: now,
@@ -186,8 +188,8 @@ async function openObservation(locationName: string, locations: LocationRow[]): 
     ...(activeRegion() === 'tz' ? { region: 'tz' as const } : {}),
     lat: point?.lat ?? null,
     lng: point?.lng ?? null,
-    project: '',
-    tags: [],
+    project: tzTags[0] ?? '',
+    tags: tzTags,
     entries: [],
     images: [],
     notes: '',

@@ -17,7 +17,7 @@
 
 import { TZ_SPECIES, TZ_FAMILIES } from '../data/packs/tanzania';
 import { SPECIES_DETAILS } from '../data/species-data';
-import { getSetting, setSetting, listSpeciesRows, listSpeciesRowsWithDeleted, setSpeciesRowRegionResolver } from '../db/repository';
+import { getSetting, setSetting, listSpeciesRows, listSpeciesRowsWithDeleted, setSpeciesRowRegionResolver, listTagRows, addTag } from '../db/repository';
 import { isInIsrael } from './israel';
 import { toast } from './ui';
 import type { Observation, SpeciesDetail, SpeciesRow } from '../types';
@@ -138,6 +138,28 @@ export function startRegionAutoSwitch(): void {
   };
   setTimeout(() => void check(), 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });
+}
+
+/** Tags a new observation gets while the Tanzania list is active (instead of "כללי"). */
+const TZ_TAGS: { name: string; color: string }[] = [
+  { name: 'חו״ל', color: '#6a4fb3' },
+  { name: 'טנזניה', color: '#e0661b' },
+];
+/** "חו״ל", "חו"ל" and "חול" are the same tag. */
+const tagKey = (s: string): string => s.replace(/["'״׳\s]/g, '');
+
+/** The tags a new observation starts with in Tanzania — an existing tag of
+ * that name is used as is (whatever its spelling), a missing one is created. */
+export async function ensureTanzaniaTags(): Promise<string[]> {
+  const tags = await listTagRows();
+  const out: string[] = [];
+  for (const t of TZ_TAGS) {
+    const existing = tags.find((row) => tagKey(row.name) === tagKey(t.name));
+    if (existing) { out.push(existing.name); continue; }
+    await addTag(t.name, t.color, 'tagGeneric');
+    out.push(t.name);
+  }
+  return out;
 }
 
 /** Tanzania's mainland and Zanzibar/Pemba, as a box. */
