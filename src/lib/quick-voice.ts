@@ -9,21 +9,31 @@
 import { showModal, toast } from './ui';
 import { escapeHtml } from './markdown';
 import { icon, geminiIcon } from './icons';
-import { startDictation, isDictating } from './voice-dictation';
+import { startDictation, stopDictation, isDictating } from './voice-dictation';
 import { runCommand, getActiveObservation } from './voice-assistant';
 import { listRegionSpecies } from './regions';
 import { parseObservationVoice } from './voice-parse';
 import { navigate } from '../main';
 
-/** One sentence from the voice window ('' if closed without speaking). */
+/** One sentence, heard in place — a small "listening" card shows the
+ * question and what's being heard ('' if nothing was said). */
 function listenOnce(prompt: string): Promise<string> {
   return new Promise((resolve) => {
     let heard = '';
+    const card = document.createElement('div');
+    card.className = 'qv-listen';
+    card.setAttribute('role', 'status');
+    card.innerHTML = `<span class="qv-pulse">${icon('mic')}</span>
+      <div class="qv-listen-text"><b>${escapeHtml(prompt)}</b><span class="qv-heard">מקשיב...</span></div>
+      <button type="button" class="btn btn-sm" id="qv-stop">סיום</button>`;
+    document.body.appendChild(card);
+    card.querySelector('#qv-stop')!.addEventListener('click', () => stopDictation());
+    const heardEl = card.querySelector<HTMLElement>('.qv-heard')!;
     startDictation({
-      onInterim: () => undefined,
-      onFinal: (t) => { heard = t; },
+      onInterim: (t) => { if (t) heardEl.textContent = t; },
+      onFinal: (t) => { heard = t; heardEl.textContent = t; },
       onError: (msg) => toast(msg, true, 5000),
-      onEnd: () => resolve(heard.trim()),
+      onEnd: () => { card.remove(); resolve(heard.trim()); },
     }, { prompt });
   });
 }

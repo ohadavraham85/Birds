@@ -61,11 +61,11 @@ const NATIVE_ERRORS: Record<string, string> = {
   'Speech recognition service is not available.': 'אין בטלפון שירות זיהוי דיבור (Google) — אפשר להתקין את אפליקציית Google',
 };
 
-/** The phone's own voice window (Google's "speak now"), when there is one:
- * the most dependable recognizer on any phone — the in-app one (no window)
- * fails on some phones' speech services. It ends by itself after a pause and
- * hands back the whole phrase; the in-app one is only the fallback. */
-let popupMissing = false;
+/** In the app, dictation listens in place (no window over the screen), as it
+ * did at first — the birder keeps seeing the form while speaking. Only when
+ * the phone's in-app recognizer itself fails (some phones' speech services
+ * do) does it fall back to the phone's own voice window (Google's "speak now"). */
+let inAppBroken = false;
 
 /** android/…/VoicePopupPlugin.java */
 const VoicePopup = registerPlugin<{ listen(o: { language: string; prompt?: string }): Promise<{ text: string; canceled?: boolean }> }>('VoicePopup');
@@ -75,45 +75,49 @@ async function listenOnce(): Promise<string> {
   return (r.matches?.[0] || '').trim();
 }
 
+/** Errors that are about the moment (silence, no permission, no network) — not a broken recognizer. */
+const USER_ERRORS = /No match|No speech input|understand|permission|Network/i;
+
 async function startNative(handlers: DictationHandlers, continuous: boolean, prompt?: string): Promise<void> {
   const session = { stopped: false };
   nativeSession = session;
   const end = (): void => { if (nativeSession === session) nativeSession = null; handlers.onEnd(); };
-  try {
-    if (!popupMissing) {
-      try {
-        // continuous: the window opens again after each sentence, until it's
-        // closed (or left silent) or stopDictation()
-        do {
-          handlers.onInterim('');
-          const r = await VoicePopup.listen({ language: 'he-IL', prompt: prompt ?? (continuous ? 'דברו עכשיו · סגירת החלון מסיימת' : 'דברו עכשיו') });
-          const text = r.text.trim();
-          if (!text) break;
-          handlers.onFinal(text);
-        } while (continuous && !session.stopped);
-        end();
-        return;
-      } catch {
-        // no voice window on this phone — the in-app way from now on
-        popupMissing = true;
-      }
+  if (!inAppBroken) {
+    try {
+      let perm = await NativeSpeech.checkPermissions();
+      if (perm.speechRecognition !== 'granted') perm = await NativeSpeech.requestPermissions();
+      if (perm.speechRecognition !== 'granted') throw new Error('Missing permission');
+      let heardSomething = false;
+      do {
+        handlers.onInterim('');
+        let text = '';
+        try {
+          text = await listenOnce();
+        } catch (err) {
+          const msg = (err as Error).message || '';
+          // Silence in the middle of a continuous dictation just ends it.
+          if (continuous && heardSomething && /No match|No speech input|understand/.test(msg)) break;
+          throw err;
+        }
+        if (text) { heardSomething = true; handlers.onFinal(text); }
+      } while (continuous && !session.stopped);
+      end();
+      return;
+    } catch (err) {
+      const msg = (err as Error).message || '';
+      if (session.stopped) { end(); return; }
+      if (USER_ERRORS.test(msg)) { handlers.onError(NATIVE_ERRORS[msg] || `שגיאת הכתבה: ${msg}`); end(); return; }
+      // the in-app recognizer doesn't work on this phone — the voice window from now on
+      inAppBroken = true;
     }
-    let perm = await NativeSpeech.checkPermissions();
-    if (perm.speechRecognition !== 'granted') perm = await NativeSpeech.requestPermissions();
-    if (perm.speechRecognition !== 'granted') throw new Error('Missing permission');
-    let heardSomething = false;
+  }
+  try {
     do {
       handlers.onInterim('');
-      let text = '';
-      try {
-        text = await listenOnce();
-      } catch (err) {
-        const msg = (err as Error).message || '';
-        // Silence in the middle of a continuous dictation just ends it.
-        if (continuous && heardSomething && /No match|No speech input|understand/.test(msg)) break;
-        throw err;
-      }
-      if (text) { heardSomething = true; handlers.onFinal(text); }
+      const r = await VoicePopup.listen({ language: 'he-IL', prompt: prompt ?? (continuous ? 'דברו עכשיו · סגירת החלון מסיימת' : 'דברו עכשיו') });
+      const text = r.text.trim();
+      if (!text) break;
+      handlers.onFinal(text);
     } while (continuous && !session.stopped);
   } catch (err) {
     const msg = (err as Error).message || '';
