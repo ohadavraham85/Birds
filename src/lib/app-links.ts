@@ -17,6 +17,7 @@ import { handleSharedLocation } from './shared-location';
 import { quickVoice } from './quick-voice';
 import { closeActiveObservation, getActiveObservation } from './voice-assistant';
 import { extendAutoClose, hhmm } from './auto-close';
+import { saveFromNotification } from '../views/form';
 import { onObservationOpened, refreshActiveObservation, startObservationTracking } from './active-tracking';
 import { initNativeNotifications, checkAndNotify } from './notifications';
 import { onDataChanged, listObservations } from '../db/repository';
@@ -33,6 +34,8 @@ export function openAppLink(raw: string): void {
   const name = url.searchParams.get('name') || '';
   switch (target) {
     case 'new': navigate('form'); break;
+    // the form's recording notification: "סגירת התצפית" saves it
+    case 'save-form': saveFromNotification(); break;
     // the notification of an unsaved observation: back into the form
     case 'draft': navigate('form', id ? { resumeDraft: true, resumeDraftId: id } : undefined); break;
     case 'assistant': navigate('home'); openVoiceAssistant({ listen: url.searchParams.has('listen') }); break;

@@ -36,7 +36,8 @@ for (const f of fs.readdirSync(R).filter((x) => x.startsWith('drawable'))) {
   const oh = m * 0.42, cy = h / 2 - m * 0.08;
   jobs.push({ out: p, w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${FOREST}"/>${owlAt(w / 2, cy, oh)}
     <text x="${w / 2}" y="${cy + oh / 2 + m * 0.13}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${m * 0.11}" fill="${OFF}" letter-spacing="${m * 0.004}">OBJ</text>
-    <text x="${w / 2}" y="${cy + oh / 2 + m * 0.2}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${m * 0.045}" fill="${AMBER}" direction="rtl">יומן צפרות אוהד</text></svg>` });
+    <text x="${w / 2}" y="${cy + oh / 2 + m * 0.18}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${m * 0.04}" fill="${OFF}" fill-opacity=".82" letter-spacing="${m * 0.002}">Ohad Birding Journal</text>
+    <text x="${w / 2}" y="${cy + oh / 2 + m * 0.245}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${m * 0.045}" fill="${AMBER}" direction="rtl">יומן צפרות אוהד</text></svg>` });
 }
 (async () => {
   const b = await chromium.launch(); const page = await b.newPage();

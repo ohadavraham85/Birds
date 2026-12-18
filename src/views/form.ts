@@ -23,7 +23,7 @@ import { isVoiceDictationSupported, startDictation, stopDictation, isDictating }
 import { parseObservationVoice } from '../lib/voice-parse';
 import { renderTrackPreview } from '../lib/track-preview';
 import { createLiveTrackMap, type LiveTrackMap } from '../lib/track-map';
-import { saveDraft, loadDraft, clearDraft, type ObservationDraft } from '../lib/draft';
+import { saveDraft, loadDraft, clearDraft, listDrafts, type ObservationDraft } from '../lib/draft';
 import { qs, input } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { wireDropdown } from '../lib/dropdown-select';
@@ -763,6 +763,19 @@ async function stopAndSaveTrack(id: string): Promise<'saved' | 'not-started' | '
   if (!finalTrack) return engaged ? 'insufficient-points' : 'not-started';
   await saveTrack({ ...finalTrack, id, updatedAt: '' });
   return 'saved';
+}
+
+/** The recording notification's "סגירת התצפית" (birds://save-form): saves the
+ * observation in the form — the one on screen, or the newest unsaved one. */
+export function saveFromNotification(): void {
+  const view = container?.closest('.view') as HTMLElement | null;
+  const form = container?.querySelector<HTMLFormElement>('#obs-form');
+  if (form && view && !view.hidden) { form.requestSubmit(); return; }
+  const draft = listDrafts()[0];
+  if (!draft) return;
+  navigate('form', draft.editId ? { editId: draft.editId, resumeDraft: true, resumeDraftId: draft.id } : { resumeDraft: true, resumeDraftId: draft.id });
+  // once the draft is back in the form
+  setTimeout(() => container.querySelector<HTMLFormElement>('#obs-form')?.requestSubmit(), 1200);
 }
 
 export function setParams(params: ViewParams): void {

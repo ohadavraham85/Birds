@@ -35,7 +35,7 @@ public class AppUpdatePlugin extends Plugin {
      * code, the manifest, a plugin or a permission changes: a web bundle that
      * needs a higher number can't be updated in place (OTA) — the app asks
      * for the full APK instead. Must match REQUIRED_NATIVE_API in src/lib/native.ts. */
-    static final int NATIVE_API = 1;
+    static final int NATIVE_API = 2;
 
     /* ---------- in-place (OTA) updates of the web bundle ----------
      * Each release also carries app-web.zip (the app's web files) and
