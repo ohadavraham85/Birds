@@ -21,6 +21,7 @@ import { openSpeciesDetailsEditor } from '../lib/species-details-editor';
 import { generalGroupOf, generalGroupRank } from '../data/species-groups';
 import { navigate } from '../main';
 import { listRegionSpeciesRows, activeRegion, isTanzaniaEnabled, setActiveRegion, packSpecies, packBadges, speciesTitle, speciesSearchText, packAbundance, israelAbundance, israelSeasons, SEASON_LABELS, SEASON_ORDER, type Season, ABUNDANCE_ORDER, type Abundance, ABUNDANCE_LABELS, TZ_NORTHERN_COUNT, type TzScope } from '../lib/regions';
+import { guideLine, guideFacts, guideInferred, sizeClassOf, habitatOf, SIZE_CLASSES } from '../lib/field-guide';
 import type { ViewParams } from './view';
 import type { SpeciesDetail, ObservationImage, SpeciesTag } from '../types';
 import { SPECIES_TAG_LABELS } from '../types';
@@ -51,7 +52,7 @@ function speciesTagBadgeHtml(name: string): string {
 /** The statuses (the target mark is separate). */
 const STATUS_TAGS: SpeciesTag[] = ['seen', 'lifer', 'unseen'];
 
-type SortMode = 'general' | 'abundance' | 'season' | 'family' | 'alpha' | 'recent' | 'seen' | 'tag' | 'count' | 'details';
+type SortMode = 'general' | 'abundance' | 'season' | 'size' | 'habitat' | 'family' | 'alpha' | 'recent' | 'seen' | 'tag' | 'count' | 'details';
 type SortDir = 'asc' | 'desc';
 
 let container: HTMLElement;
@@ -121,6 +122,8 @@ export function init(el: HTMLElement): void {
         <option value="general">קיבוץ כללי</option>
         <option value="abundance">לפי שכיחות</option>
         <option value="season" id="sp-opt-season">לפי עונתיות (ישראל)</option>
+        <option value="size" id="sp-opt-size">לפי גודל (ישראל)</option>
+        <option value="habitat" id="sp-opt-habitat">לפי בית גידול (ישראל)</option>
         <option value="family">קיבוץ לפי משפחה</option>
         <option value="seen">נצפה / לא נצפה</option>
         <option value="details">עם פרטים / ללא פרטים</option>
@@ -290,11 +293,13 @@ function sortAlpha(list: string[]): string[] {
   return [...list].sort((a, b) => (sortDir === 'asc' ? key(a).localeCompare(key(b), 'he') : key(b).localeCompare(key(a), 'he')));
 }
 
-const GROUPED_MODES: readonly SortMode[] = ['general', 'abundance', 'season', 'family', 'seen', 'tag', 'details'];
+const GROUPED_MODES: readonly SortMode[] = ['general', 'abundance', 'season', 'size', 'habitat', 'family', 'seen', 'tag', 'details'];
 
 function groupKeysOf(n: string): string[] {
   return sortMode === 'abundance' ? [abundanceOf(n)?.label ?? 'אין נתוני שכיחות']
     : sortMode === 'season' ? (() => { const s = israelSeasons(detailsFor(n).sci); return s.length ? s.map((x) => SEASON_LABELS[x]) : ['אין נתוני עונתיות']; })()
+    : sortMode === 'size' ? [sizeClassOf(detailsFor(n).sci) ?? 'אין נתוני גודל']
+    : sortMode === 'habitat' ? [habitatOf(detailsFor(n).sci) ?? 'אין נתוני בית גידול']
     : sortMode === 'general' ? [generalGroupOf(detailsFor(n).family)]
     : sortMode === 'family' ? [detailsFor(n).family || '(ללא משפחה)']
     : sortMode === 'seen' ? [counts[n] ? 'נצפה' : 'לא נצפה']
@@ -375,8 +380,10 @@ function render(): void {
   // seasonal status is about the Israeli list only
   const tzList = activeRegion() === 'tz';
   qs<HTMLOptionElement>(container, '#sp-opt-season').hidden = tzList;
+  qs<HTMLOptionElement>(container, '#sp-opt-size').hidden = tzList;
+  qs<HTMLOptionElement>(container, '#sp-opt-habitat').hidden = tzList;
   qs(container, '#sp-season').hidden = tzList;
-  if (tzList && sortMode === 'season') { sortMode = 'general'; select(container, '#sp-group').value = 'general'; }
+  if (tzList && (sortMode === 'season' || sortMode === 'size' || sortMode === 'habitat')) { sortMode = 'general'; select(container, '#sp-group').value = 'general'; }
   const list = names.filter(matches);
   const withDetails = names.filter((n) => detailsFor(n).en).length;
   qs(container, '#sp-summary').textContent = activeRegion() === 'tz'
@@ -399,10 +406,13 @@ function render(): void {
     for (const n of list) {
       for (const key of groupKeysOf(n)) (groups.get(key) ?? groups.set(key, []).get(key)!).push(n);
     }
+    const sizeRank = (k: string): number => { const i = SIZE_CLASSES.findIndex(([l]) => l === k); return i === -1 ? 99 : i; };
     const seasonRank = (k: string): number => { const i = SEASON_ORDER.findIndex((s) => SEASON_LABELS[s] === k); return i === -1 ? 99 : i; };
     const abundanceRank = (k: string): number => { const i = ABUNDANCE_ORDER.findIndex((a) => ABUNDANCE_LABELS[a] === k); return i === -1 ? 99 : i; };
     const keys = sortMode === 'abundance'
       ? [...groups.keys()].sort((a, b) => (sortDir === 'asc' ? 1 : -1) * (abundanceRank(a) - abundanceRank(b)))
+      : sortMode === 'size'
+      ? [...groups.keys()].sort((a, b) => (sortDir === 'asc' ? 1 : -1) * (sizeRank(a) - sizeRank(b)))
       : sortMode === 'season'
       ? [...groups.keys()].sort((a, b) => (sortDir === 'asc' ? 1 : -1) * (seasonRank(a) - seasonRank(b)))
       : sortMode === 'general'
@@ -619,6 +629,7 @@ function detailsHtml(name: string): string {
       ${d.en ? `<div><b>שם אנגלי:</b> <span dir="ltr">${escapeHtml(d.en)}</span></div>` : ''}
       ${d.family ? `<div><b>משפחה:</b> ${escapeHtml(d.family)}</div>` : ''}
       ${abundanceDetailsHtml(name)}
+      ${fieldGuideHtml(name)}
       ${lastObserved[name] ? `<div><b>תצפית אחרונה:</b> ${fmtDateTime(lastObserved[name]!)}</div>` : ''}
       ${!d.en && !d.sci && !d.family ? '<div style="color:var(--ink-soft)">אין פרטים נוספים למין זה.</div>' : ''}
       ${photoCount ? `
@@ -655,6 +666,20 @@ function packBadgesHtml(name: string): string {
     return abund || seasons ? `<span class="sp-badge-row">${abund}${seasons}</span>` : '';
   }
   return abund + packBadges(name).map((b) => `<span class="sp-packbadge">${escapeHtml(b)}</span>`).join('');
+}
+
+/** "מגדיר" block of an open card (Israel list): AVONET measurements in Hebrew. */
+function fieldGuideHtml(name: string): string {
+  if (activeRegion() === 'tz') return '';
+  const sci = detailsFor(name).sci;
+  const facts = guideFacts(sci, name);
+  if (!facts.length) return '';
+  return `<div class="sp-guide">
+    <div class="sp-guide-title">${icon('feather')} מגדיר</div>
+    <dl class="sp-guide-grid">${facts.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>
+    <div class="hint">מקור: AVONET (Tobias ועמיתים, 2022) — מדידות של פרטים במוזיאונים ובשטח; ממוצעים לזכרים ונקבות יחד.
+      ${guideInferred(sci) ? 'למין הזה לא היו מדידות, והן הוסקו ממין קרוב. ' : ''}מוטת כנף וצבעי נוצה אינם חלק מהמאגר.</div>
+  </div>`;
 }
 
 /** "שכיחות" line in an open card: both scopes, with the record counts behind them. */
@@ -705,6 +730,7 @@ function cardHtml(name: string): string {
         <div class="sp-main">
           <span class="sp-he"${activeRegion() === 'tz' ? ' dir="auto"' : ''}>${escapeHtml(t.primary)}</span>
           ${t.secondary ? `<span class="sp-en"${activeRegion() === 'tz' ? ' dir="auto"' : ''}>${escapeHtml(t.secondary)}</span>` : ''}
+          ${activeRegion() !== 'tz' && guideLine(detailsFor(name).sci, name) ? `<span class="sp-guide-line">${escapeHtml(guideLine(detailsFor(name).sci, name))}</span>` : ''}
           ${speciesTagBadgeHtml(name)}${packBadgesHtml(name)}
         </div>
         <div class="sp-side">
