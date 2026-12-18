@@ -2843,9 +2843,9 @@ table.eq-table { min-width: 980px; }
 .obs-timer-add { display: flex; gap: 6px; margin-top: 6px; }
 .obs-timer-add .btn { padding: 6px 10px; min-height: 34px; font-size: .8rem; }
 
-.home-donut-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 12px; background: var(--accent-50); }
+.home-donut-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 12px; background: var(--accent-50); }
 .home-donut-tab {
-  min-height: 38px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: .85rem; font-weight: 600;
+  min-height: 38px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: .8rem; font-weight: 600; padding: 0 2px;
   color: var(--ink-soft); cursor: pointer;
 }
 .home-donut-tab.active { background: var(--card); color: var(--accent-900); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }

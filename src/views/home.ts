@@ -999,12 +999,13 @@ function essentialsKpisHtml(): string {
 }
 
 /** Brand-friendly, clearly distinct segment colors for the home donut. */
-const DONUT_COLORS = ['#E69526', '#2E8C6E', '#5B8DB8', '#C4572C', '#8A6FB0', '#B9A04A', '#6C927A'];
+const DONUT_COLORS = ['#E69526', '#2E8C6E', '#5B8DB8', '#C4572C', '#8A6FB0', '#B9A04A', '#6C927A', '#D4708F'];
 
 /* ---------- the home donut, with a choice of what it shows ---------- */
 
-type DonutSource = 'groups' | 'places' | 'tags' | 'seasons';
+type DonutSource = 'species' | 'groups' | 'places' | 'tags' | 'seasons';
 const DONUT_SOURCES: { id: DonutSource; label: string; title: string; unit: string }[] = [
+  { id: 'species', label: 'ציפורים', title: 'הציפורים שראיתי הכי הרבה', unit: 'תצפיות' },
   { id: 'groups', label: 'קבוצות', title: 'המינים שלי לפי קבוצה', unit: 'מינים' },
   { id: 'places', label: 'מקומות', title: 'התצפיות לפי מקום', unit: 'תצפיות' },
   { id: 'tags', label: 'תגיות', title: 'התצפיות לפי תגית', unit: 'תצפיות' },
@@ -1012,7 +1013,7 @@ const DONUT_SOURCES: { id: DonutSource; label: string; title: string; unit: stri
 ];
 const SEASON_COLORS: Record<string, string> = { 'חורף': '#5B8DB8', 'אביב': '#2E8C6E', 'קיץ': '#E69526', 'סתיו': '#C4572C' };
 let donutSource: DonutSource = (() => {
-  try { const v = localStorage.getItem('birds-home-donut') as DonutSource | null; return DONUT_SOURCES.some((d) => d.id === v) ? v! : 'groups'; } catch { return 'groups'; }
+  try { const v = localStorage.getItem('birds-home-donut') as DonutSource | null; return DONUT_SOURCES.some((d) => d.id === v) ? v! : 'species'; } catch { return 'species'; }
 })();
 
 interface DonutRow { label: string; count: number; color: string; open: () => void }
@@ -1028,6 +1029,16 @@ function topRows(entries: [string, number][], max = 6): [string, number][] {
 function donutRows(source: DonutSource): DonutRow[] {
   const obs = regionObservations(allObservations);
   const color = (i: number): string => DONUT_COLORS[i % DONUT_COLORS.length]!;
+  if (source === 'species') {
+    // each species by how many observations it's in — the birds themselves
+    const counts = new Map<string, number>();
+    for (const o of obs) for (const name of new Set(speciesNames(o))) counts.set(name, (counts.get(name) || 0) + 1);
+    speciesCenter = counts.size;
+    return topRows([...counts.entries()], 7).map(([label, count], i) => ({
+      label, count, color: color(i),
+      open: () => (label === 'אחר' ? navigate('species') : navigate('species', { species: label })),
+    }));
+  }
   if (source === 'groups') {
     const byGroup = new Map<string, string[]>();
     for (const name of speciesSets().seen) {
@@ -1062,12 +1073,16 @@ function donutRows(source: DonutSource): DonutRow[] {
 }
 
 let donutOpeners: (() => void)[] = [];
+/** In the birds view the middle shows how many species, not the sum of their observations. */
+let speciesCenter = 0;
 
 function donutCardHtml(): string {
   const meta = DONUT_SOURCES.find((d) => d.id === donutSource)!;
   const rows = donutRows(donutSource);
   donutOpeners = rows.map((r) => r.open);
   const total = rows.reduce((n, r) => n + r.count, 0);
+  const center = donutSource === 'species' ? speciesCenter : total;
+  const unit = donutSource === 'species' ? 'מינים' : meta.unit;
   const R = 74, C = 2 * Math.PI * R;
   let offset = 0;
   const arcs = rows.map((r) => {
@@ -1090,8 +1105,8 @@ function donutCardHtml(): string {
         <svg class="home-donut" viewBox="0 0 200 200" role="img" aria-label="${meta.title}">
           <circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="30"/>
           ${arcs}
-          <text x="100" y="98" text-anchor="middle" font-size="34" font-weight="800">${total.toLocaleString('he-IL')}</text>
-          <text x="100" y="124" text-anchor="middle" font-size="15" opacity=".7">${meta.unit}</text>
+          <text x="100" y="98" text-anchor="middle" font-size="34" font-weight="800">${center.toLocaleString('he-IL')}</text>
+          <text x="100" y="124" text-anchor="middle" font-size="15" opacity=".7">${unit}</text>
         </svg>
         <div class="home-legend">${legend}</div>
       </div>
