@@ -1520,7 +1520,7 @@ a.media-link-icon:hover { color: var(--accent-700); }
 .gallery-storage-fill.danger { background: var(--danger); }
 #gallery-assoc-filter { margin-bottom: 14px; }
 .gallery-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--gal-min, 96px)), 1fr)); gap: 8px;
 }
 .gallery-tile {
   position: relative; padding: 0; cursor: pointer; background: var(--accent-50);
@@ -2875,3 +2875,5 @@ table.eq-table { min-width: 980px; }
 .vms-ico .icon { width: 18px; height: 18px; }
 .vms-label { min-width: 7.5em; font-size: .82rem; font-weight: 600; color: var(--accent-900); white-space: nowrap; }
 @media (max-width: 600px) { .view-mode-slider input[type="range"] { width: 110px; } .vms-label { min-width: 6.5em; } }
+
+.vms-ico-lg .icon { width: 22px; height: 22px; }

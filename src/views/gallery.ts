@@ -62,6 +62,25 @@ let closeLightbox: (() => void) | null = null;
 let selectionMode = false;
 let selectedIds = new Set<string>();
 
+/** The thumbnails' size — one slider, like the other tabs' view slider. */
+const GALLERY_SIZES: { label: string; px: number; captions: boolean }[] = [
+  { label: 'זעירות', px: 68, captions: false },
+  { label: 'קטנות', px: 96, captions: true },
+  { label: 'בינוניות', px: 140, captions: true },
+  { label: 'גדולות', px: 210, captions: true },
+  { label: 'ענקיות', px: 320, captions: true },
+];
+let gallerySize = (() => {
+  try { const n = Number(localStorage.getItem('birds-gallery-size')); return Number.isInteger(n) && n >= 0 && n < GALLERY_SIZES.length && localStorage.getItem('birds-gallery-size') !== null ? n : 1; } catch { return 1; }
+})();
+
+function applyGallerySize(): void {
+  const s = GALLERY_SIZES[gallerySize] ?? GALLERY_SIZES[1]!;
+  container.style.setProperty('--gal-min', `${s.px}px`);
+  container.querySelector('#gallery-size .vms-label')!.textContent = s.label;
+  container.querySelector('#gallery-grid')?.classList.toggle('gallery-grid-detail', s.captions);
+}
+
 export function init(el: HTMLElement): void {
   container = el;
   container.innerHTML = `
@@ -73,6 +92,14 @@ export function init(el: HTMLElement): void {
         <option value="taken">לפי תאריך צילום</option>
       </select>
       <button type="button" class="btn btn-icon view-tool" id="gallery-sort-dir" title="היפוך סדר" aria-label="היפוך סדר">${icon('sortArrows')}</button>
+      <span class="view-tool">
+        <span class="view-mode-slider" id="gallery-size">
+          <span class="vms-ico" aria-hidden="true">${icon('grid')}</span>
+          <input type="range" min="0" max="${GALLERY_SIZES.length - 1}" step="1" value="${gallerySize}" aria-label="גודל התמונות">
+          <span class="vms-ico vms-ico-lg" aria-hidden="true">${icon('camera')}</span>
+          <span class="vms-label">${GALLERY_SIZES[gallerySize]!.label}</span>
+        </span>
+      </span>
     </div>
     <p class="gallery-count" id="gallery-count"></p>
     <input type="file" id="gallery-upload-input" accept="image/*" multiple hidden>
@@ -100,6 +127,12 @@ export function init(el: HTMLElement): void {
     <div class="gallery-grid gallery-grid-detail" id="gallery-grid"></div>
     <p class="gallery-empty" id="gallery-empty" hidden>אין עדיין תמונות. אפשר להעלות כאן, או להוסיף תמונות דרך טופס התצפית.</p>
   `;
+  applyGallerySize();
+  qs<HTMLInputElement>(container, '#gallery-size input').addEventListener('input', (e) => {
+    gallerySize = Number((e.target as HTMLInputElement).value);
+    try { localStorage.setItem('birds-gallery-size', String(gallerySize)); } catch { /* storage blocked */ }
+    applyGallerySize();
+  });
   qs(container, '#gallery-upload-btn').addEventListener('click', () => qs(container, '#gallery-upload-input').click());
   qs<HTMLInputElement>(container, '#gallery-upload-input').addEventListener('change', (e) => void onUpload(e));
   wireToolsToggle(container, 'gallery-tools-btn');
