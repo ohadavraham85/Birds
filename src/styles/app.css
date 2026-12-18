@@ -2854,3 +2854,13 @@ table.eq-table { min-width: 980px; }
 /* home: which list the numbers count (with the Tanzania pack on) */
 .home-region { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 0; padding: 8px 12px; border-radius: 12px; background: var(--accent-50); border: 1px solid var(--line); font-size: .9rem; }
 .home-region.tz { background: color-mix(in srgb, var(--highlight, #E69526) 16%, var(--card)); border-color: color-mix(in srgb, var(--highlight, #E69526) 45%, transparent); }
+
+/* header: OBJ, its full name (Ohad Birding Journal) and the Hebrew subtitle */
+.brand-title { flex-direction: column; align-items: flex-start; gap: 1px; line-height: 1.1; }
+.brand-line { display: flex; align-items: baseline; gap: 7px; direction: ltr; }
+.brand-full { font-size: .74rem; font-weight: 500; letter-spacing: .02em; color: rgba(246, 243, 235, .82); white-space: nowrap; }
+@media (max-width: 600px) {
+  .brand-full { font-size: .64rem; }
+  .brand-name { font-size: 1.12rem; }
+}
+@media (max-width: 360px) { .brand-full { display: none; } }

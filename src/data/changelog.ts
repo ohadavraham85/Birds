@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 105, date: '2026-12-18',
+    title: 'השם המלא בכותרת',
+    items: [
+      'בכותרת העליונה מופיע עכשיו גם השם המלא, Ohad Birding Journal, ליד OBJ, ומתחתיו "יומן צפרות אוהד".',
+    ],
+  },
+  {
     id: 104, date: '2026-12-18',
     title: 'רואים איזו רשימה מוצגת',
     items: [
