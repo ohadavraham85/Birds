@@ -32,6 +32,8 @@ export function openAppLink(raw: string): void {
   const name = url.searchParams.get('name') || '';
   switch (target) {
     case 'new': navigate('form'); break;
+    // the notification of an unsaved observation: back into the form
+    case 'draft': navigate('form', id ? { resumeDraft: true, resumeDraftId: id } : undefined); break;
     case 'assistant': navigate('home'); openVoiceAssistant({ listen: url.searchParams.has('listen') }); break;
     case 'observation': if (id) navigate('detail', { viewId: id }); else navigate('cards'); break;
     case 'species': navigate('species', name ? { species: name } : url.searchParams.has('search') ? { focusSearch: true } : undefined); break;
@@ -108,21 +110,29 @@ export async function setupAppLinks(): Promise<void> {
 /** Notifications in the top bar: taps and buttons, the open observation's
  * notification and route (lib/active-tracking.ts), and the reminders. */
 async function setupNotifications(): Promise<void> {
-  // reminders: a tap opens what they're about
-  await LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
-    const url = String((notification.extra as { url?: string } | undefined)?.url || '');
-    if (url) openAppLink(url);
+  // The open-observation notification first, so nothing below can keep it from running.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const refresh = (): void => { clearTimeout(timer); timer = setTimeout(() => { void refreshActiveObservation().catch(() => undefined); }, 800); };
+  onDataChanged(refresh);
+  window.addEventListener('birds:drafts-changed', refresh);
+  // on leaving the app too (an unsaved observation left in the form), at once
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refresh();
+    else void refreshActiveObservation().catch(() => undefined);
   });
+  refresh();
   window.addEventListener('birds:observation-opened', (e) => { void onObservationOpened(String((e as CustomEvent).detail)); });
+  // reminders: a tap opens what they're about
+  try {
+    await LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
+      const url = String((notification.extra as { url?: string } | undefined)?.url || '');
+      if (url) openAppLink(url);
+    });
+  } catch { /* the plugin isn't there — the open-observation notification still works */ }
   await initNativeNotifications().catch(() => undefined);
   // Reminders are scheduled ahead with the phone; redo it on start and when
   // leaving the app (new observations change "on this day" / the long break).
   const reschedule = (): void => { void listObservations().then(checkAndNotify).catch(() => undefined); };
   reschedule();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') reschedule(); });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const refresh = (): void => { clearTimeout(timer); timer = setTimeout(() => { void refreshActiveObservation().catch(() => undefined); }, 800); };
-  onDataChanged(refresh);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-  refresh();
 }

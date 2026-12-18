@@ -75,6 +75,12 @@ export function saveDraft(draft: ObservationDraft): void {
     const ids = readIndex();
     if (!ids.includes(draft.id)) writeIndex([...ids, draft.id]);
   } catch { /* storage unavailable/full — draft safety-net is best-effort */ }
+  announceDrafts();
+}
+
+/** Lets the Android app keep its "open observation" notification in line with the drafts. */
+function announceDrafts(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('birds:drafts-changed'));
 }
 
 export function loadDraft(id: string): ObservationDraft | null {
@@ -99,4 +105,5 @@ export function clearDraft(id: string): void {
     localStorage.removeItem(draftKey(id));
     writeIndex(readIndex().filter((x) => x !== id));
   } catch { /* ignore */ }
+  announceDrafts();
 }

@@ -9,6 +9,7 @@
 import { isNativeApp } from './native';
 import { getObservation, getTrack, saveTrack } from '../db/repository';
 import { getActiveObservation } from './voice-assistant';
+import { listDrafts } from './draft';
 import { entriesOf } from './observation';
 import { classify, totalDistanceMeters } from './gps-track';
 import { renderTrackPreview } from './track-preview';
@@ -99,6 +100,23 @@ export async function trackingInfo(obsId: string): Promise<{ running: boolean; d
   return { running: st.running && st.obsId === obsId, distance: st.obsId === obsId ? st.distance : 0 };
 }
 
+/** The newest unsaved observation in the form (a draft from the last 3 days), as the notification shows it. */
+function openDraft(): { obsId: string; title: string; text: string; chip: string; since: number } | null {
+  const d = listDrafts().find((x) => Date.now() - new Date(x.savedAt).getTime() < 3 * 86_400_000);
+  if (!d) return null;
+  const species = d.fields.entries.filter((e) => e.species);
+  const since = new Date(d.fields.dateTime || d.savedAt).getTime() || Date.now();
+  const at = new Date(since).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  const names = species.slice(0, 5).map((e) => (e.quantity > 1 ? `${e.species} ×${e.quantity}` : e.species)).join(', ');
+  return {
+    obsId: `draft:${d.id}`,
+    title: `תצפית פתוחה שלא נשמרה · ${d.fields.location || 'ללא מיקום'}`,
+    text: species.length ? `מ-${at} · ${species.length} מינים: ${names}${species.length > 5 ? '…' : ''}` : `מ-${at} · לחצו כדי להמשיך ולשמור`,
+    chip: species.length ? `${species.length} מינים` : 'טיוטה',
+    since,
+  };
+}
+
 let refreshing: Promise<void> | null = null;
 
 /** Brings the recorder and the notification in line with the data: saves a
@@ -118,7 +136,12 @@ export function refreshActiveObservation(): Promise<void> {
     }
     const recording = !!active && st.running && st.obsId === active.id;
     if (recording) await updateTracker(titleOf(active), detailOf(active));
-    if (active && !recording) {
+    // No open observation, but one left unsaved in the form: it shows too
+    // (unless the form is recording its route — that has its own notification).
+    const draft = !active && !(st.running && isSpecialId(st.obsId)) ? openDraft() : null;
+    if (draft) {
+      await showActiveNotification(draft).catch(() => undefined);
+    } else if (active && !recording) {
       const n = entriesOf(active).filter((e) => e.species).length;
       await showActiveNotification({
         obsId: active.id,

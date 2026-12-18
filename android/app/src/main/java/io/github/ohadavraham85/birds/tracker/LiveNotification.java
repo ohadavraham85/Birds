@@ -110,6 +110,15 @@ final class LiveNotification {
 
     /** The open observation, no route recorded. */
     static Notification active(Context c, String obsId, String title, String text, String chip, long since) {
+        if (obsId.startsWith("draft:")) {
+            // an observation left unsaved in the form: a tap (or the button) goes back to it
+            String d = Uri.encode(obsId.substring(6));
+            return builder(c, title, text, text, chip, since)
+                .setDeleteIntent(reshow(c, "active"))
+                .setContentIntent(link(c, 11, "birds://draft?id=" + d))
+                .addAction(0, "המשך התצפית", link(c, 15, "birds://draft?id=" + d))
+                .build();
+        }
         String id = Uri.encode(obsId);
         return builder(c, title, text, text, chip, since)
             .setDeleteIntent(reshow(c, "active"))
