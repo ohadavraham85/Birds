@@ -12,7 +12,15 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import android.app.Activity;
+import android.content.SharedPreferences;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -22,6 +30,153 @@ import java.net.URL;
  * an app outside the Play Store replace itself without that one tap. */
 @CapacitorPlugin(name = "AppUpdate")
 public class AppUpdatePlugin extends Plugin {
+
+    /** What the native side offers the web code. Raise it whenever native
+     * code, the manifest, a plugin or a permission changes: a web bundle that
+     * needs a higher number can't be updated in place (OTA) — the app asks
+     * for the full APK instead. Must match REQUIRED_NATIVE_API in src/lib/native.ts. */
+    static final int NATIVE_API = 1;
+
+    /* ---------- in-place (OTA) updates of the web bundle ----------
+     * Each release also carries app-web.zip (the app's web files) and
+     * ota.json. The app downloads the zip into its own files, unpacks it, and
+     * Capacitor serves it from there instead of the copy inside the APK
+     * (Capacitor's own serverBasePath, kept across restarts; a newer APK
+     * install drops it automatically). A bundle that doesn't confirm it
+     * started (confirmBundle) within two launches is rolled back. */
+    private static final String OTA_PREFS = "BirdsOta";
+
+    private SharedPreferences capPrefs() {
+        return getContext().getSharedPreferences(com.getcapacitor.plugin.WebView.WEBVIEW_PREFS_NAME, Activity.MODE_PRIVATE);
+    }
+
+    @Override
+    public void load() {
+        SharedPreferences ota = getContext().getSharedPreferences(OTA_PREFS, Activity.MODE_PRIVATE);
+        int pending = ota.getInt("pendingBoots", 0);
+        String path = capPrefs().getString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, "");
+        if (pending > 0 && path != null && !path.isEmpty()) {
+            if (pending >= 2) {
+                // the new bundle never confirmed it started — back to the APK's own files
+                capPrefs().edit().putString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, "").apply();
+                ota.edit().putInt("pendingBoots", 0).putString("failed", path).apply();
+                getBridge().getWebView().post(() -> getBridge().setServerAssetPath("public"));
+            } else {
+                ota.edit().putInt("pendingBoots", pending + 1).apply();
+            }
+        }
+    }
+
+    @PluginMethod
+    public void info(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("nativeApi", NATIVE_API);
+        r.put("bundle", capPrefs().getString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, ""));
+        r.put("failed", getContext().getSharedPreferences(OTA_PREFS, Activity.MODE_PRIVATE).getString("failed", ""));
+        call.resolve(r);
+    }
+
+    /** A small text file (ota.json) — fetched natively, since GitHub's downloads don't allow the app's origin. */
+    @PluginMethod
+    public void fetchText(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) { call.reject("no url"); return; }
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = open(url, "GET");
+                int code = c.getResponseCode();
+                JSObject r = new JSObject();
+                r.put("status", code);
+                if (code == 200) {
+                    try (InputStream in = c.getInputStream()) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192]; int n;
+                        while ((n = in.read(buf)) > 0 && out.size() < 1_000_000) out.write(buf, 0, n);
+                        r.put("text", out.toString("UTF-8"));
+                    }
+                }
+                c.disconnect();
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("fetch failed: " + e.getMessage(), e);
+            }
+        }).start();
+    }
+
+    /** Downloads and unpacks a version's web bundle; resolves with its folder. */
+    @PluginMethod
+    public void downloadBundle(PluginCall call) {
+        String url = call.getString("url");
+        String version = call.getString("version", "");
+        if (url == null || !version.matches("[0-9.]+")) { call.reject("bad request"); return; }
+        new Thread(() -> {
+            File root = new File(getContext().getFilesDir(), "bundles");
+            File dir = new File(root, version);
+            File tmp = new File(getContext().getCacheDir(), "bundle-" + version + ".zip");
+            try {
+                if (new File(dir, "index.html").isFile()) {
+                    JSObject r = new JSObject(); r.put("path", dir.getAbsolutePath()); call.resolve(r); return;
+                }
+                HttpURLConnection c = open(url, "GET");
+                if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+                try (InputStream in = new BufferedInputStream(c.getInputStream()); FileOutputStream out = new FileOutputStream(tmp)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                c.disconnect();
+                deleteTree(dir);
+                File work = new File(root, version + ".part");
+                deleteTree(work);
+                work.mkdirs();
+                String base = work.getCanonicalPath() + File.separator;
+                try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(new java.io.FileInputStream(tmp)))) {
+                    ZipEntry e; byte[] buf = new byte[65536];
+                    while ((e = zin.getNextEntry()) != null) {
+                        File f = new File(work, e.getName());
+                        if (!f.getCanonicalPath().startsWith(base)) throw new Exception("bad entry " + e.getName());
+                        if (e.isDirectory()) { f.mkdirs(); continue; }
+                        f.getParentFile().mkdirs();
+                        try (FileOutputStream out = new FileOutputStream(f)) { int n; while ((n = zin.read(buf)) > 0) out.write(buf, 0, n); }
+                    }
+                }
+                if (!new File(work, "index.html").isFile()) throw new Exception("no index.html in the bundle");
+                if (!work.renameTo(dir)) throw new Exception("could not place the bundle");
+                JSObject r = new JSObject(); r.put("path", dir.getAbsolutePath()); call.resolve(r);
+            } catch (Exception e) {
+                call.reject("bundle download failed: " + e.getMessage(), e);
+            } finally {
+                tmp.delete();
+            }
+        }).start();
+    }
+
+    /** Switches the app to a downloaded bundle (reloads it) and keeps it across restarts. */
+    @PluginMethod
+    public void applyBundle(PluginCall call) {
+        String path = call.getString("path");
+        if (path == null || !new File(path, "index.html").isFile()) { call.reject("no such bundle"); return; }
+        capPrefs().edit().putString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, path).apply();
+        getContext().getSharedPreferences(OTA_PREFS, Activity.MODE_PRIVATE).edit().putInt("pendingBoots", 1).apply();
+        // only the new bundle is kept
+        File[] others = new File(getContext().getFilesDir(), "bundles").listFiles();
+        if (others != null) for (File f : others) if (!f.getAbsolutePath().equals(new File(path).getAbsolutePath())) deleteTree(f);
+        call.resolve();
+        getBridge().getWebView().post(() -> getBridge().setServerBasePath(path));
+    }
+
+    /** The running bundle started fine — keep it. */
+    @PluginMethod
+    public void confirmBundle(PluginCall call) {
+        getContext().getSharedPreferences(OTA_PREFS, Activity.MODE_PRIVATE).edit().putInt("pendingBoots", 0).apply();
+        call.resolve();
+    }
+
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteTree(k);
+        f.delete();
+    }
 
     private static HttpURLConnection open(String url, String method) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();

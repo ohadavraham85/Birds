@@ -35,6 +35,7 @@ import * as galleryView from './views/gallery';
 import * as settingsView from './views/settings';
 import * as seriesView from './views/series';
 import { isNativeApp, AppUpdate, apkUrl, latestApkVersion, downloadAndInstall } from './lib/native';
+import { checkOta, applyOta, otaReady, confirmOtaStarted } from './lib/ota';
 import { setupAppLinks } from './lib/app-links';
 import { startWidgetSync, refreshWidgets } from './lib/widgets';
 import { loadRegionSettings, startRegionAutoSwitch } from './lib/regions';
@@ -292,6 +293,17 @@ async function showUpdateAvailable(knownNext?: string): Promise<void> {
   if (banner) banner.hidden = false;
 }
 
+/** The Android app: a newer version was downloaded in the background. It's
+ * switched to when the app goes to the background; the banner lets it happen now. */
+function showOtaReady(version: string): void {
+  const banner = document.getElementById('update-banner');
+  const label = document.getElementById('update-banner-text');
+  const btn = document.getElementById('update-banner-btn');
+  if (label) label.textContent = `גרסה ${version} מוכנה ותופעל כשתצאו מהאפליקציה`;
+  if (btn) btn.textContent = 'הפעלה עכשיו';
+  if (banner) banner.hidden = false;
+}
+
 /** The Android app: the banner was up for a version that turned out not to
  * be newer (or was already installed) — take it down. */
 function hideStaleUpdateBanner(): void {
@@ -425,6 +437,14 @@ async function init(): Promise<void> {
   };
   const updateBtn = document.getElementById('update-banner-btn') as HTMLButtonElement | null;
   updateBtn?.addEventListener('click', () => {
+    if (isNativeApp() && otaReady()) {
+      // the new version is already downloaded — switch to it now
+      try { localStorage.setItem(LAST_SEEN_VERSION_KEY, __APP_VERSION__); } catch { /* storage blocked */ }
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'מעדכן...';
+      void applyOta().catch(() => { updateBtn.disabled = false; updateBtn.textContent = 'הפעלה'; });
+      return;
+    }
     if (isNativeApp()) {
       // Android's download manager fetches the APK, then the phone's own
       // "update this app?" screen opens (data stays).
@@ -451,6 +471,18 @@ async function init(): Promise<void> {
   // and every few minutes, plus compare version.json directly as a fallback
   // in case the SW route never fires onNeedRefresh.
   const checkForUpdate = (): void => {
+    if (isNativeApp()) {
+      // The app updates itself in place (lib/ota.ts); only a release that
+      // changes the native part asks for the full APK.
+      void checkOta(__APP_VERSION__).then(async (r) => {
+        if (r.kind === 'ready') { showOtaReady(r.version); return; }
+        if (r.kind === 'needs-apk') { void showUpdateAvailable(r.version); return; }
+        const next = await fetchDeployedVersion();
+        if (__APP_VERSION__ && next && isNewerVersion(next, __APP_VERSION__)) void showUpdateAvailable(next);
+        else hideStaleUpdateBanner();
+      });
+      return;
+    }
     void swRegistration?.update().catch(() => { /* offline */ });
     void (async () => {
       const next = await fetchDeployedVersion();
@@ -462,6 +494,16 @@ async function init(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
   setTimeout(checkForUpdate, 5000);
   showUpdatedNotice();
+  if (isNativeApp()) {
+    // this version started fine — keep it (a version that never gets here is rolled back)
+    confirmOtaStarted();
+    // a downloaded update is switched to when the app goes to the background
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden' || !otaReady()) return;
+      try { localStorage.setItem(LAST_SEEN_VERSION_KEY, __APP_VERSION__); } catch { /* storage blocked */ }
+      void applyOta().catch(() => undefined);
+    });
+  }
 
   // Cloud sync starts in the background: the app must open and work from what
   // is saved on the device even with no connection, or if starting the sync

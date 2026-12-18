@@ -150,6 +150,13 @@ jobs:
           npm ci
           npx vite build
           npx cap sync android
+          # The app updates itself in place from these (src/lib/ota.ts): its
+          # web files exactly as the APK carries them, and which native API
+          # level they need (REQUIRED_NATIVE_API in src/lib/native.ts).
+          (cd android/app/src/main/assets/public && zip -qr "$GITHUB_WORKSPACE/app-web.zip" . -x '*.map')
+          NATIVE_API=$(grep -oP 'REQUIRED_NATIVE_API = \K[0-9]+' src/lib/native.ts)
+          printf '{"version":"%s","nativeApi":%s}\n' "$APP_VERSION" "$NATIVE_API" > ota.json
+          cat ota.json
 
       - name: Build signed APK
         if: steps.key.outputs.skip != '1'
@@ -175,7 +182,7 @@ jobs:
         if: steps.key.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "v${{ needs.build-release.outputs.version }}" birds.apk --clobber
+        run: gh release upload "v${{ needs.build-release.outputs.version }}" birds.apk app-web.zip ota.json --clobber
 
   deploy-pages:
     needs: build-release

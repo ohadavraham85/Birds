@@ -18,7 +18,19 @@ export const AppUpdate = registerPlugin<{
   openInstaller(options: { id: number }): Promise<void>;
   latest(options: { url: string }): Promise<{ version: string }>;
   resolveUrl(options: { url: string }): Promise<{ url: string }>;
+  /** In-place (OTA) updates of the web files — see lib/ota.ts. */
+  info(): Promise<{ nativeApi: number; bundle: string; failed: string }>;
+  fetchText(options: { url: string }): Promise<{ status: number; text?: string }>;
+  downloadBundle(options: { url: string; version: string }): Promise<{ path: string }>;
+  applyBundle(options: { path: string }): Promise<void>;
+  confirmBundle(): Promise<void>;
 }>('AppUpdate');
+
+/** The native API level this web code needs (AppUpdatePlugin.NATIVE_API).
+ * Raise both together whenever native code, the manifest, a plugin or a
+ * permission changes — CI publishes it in ota.json, and an app with a lower
+ * level is asked for the full APK instead of updating in place. */
+export const REQUIRED_NATIVE_API = 1;
 
 /** The newest published APK's version ('' when unknown / offline). */
 export async function latestApkVersion(): Promise<string> {
