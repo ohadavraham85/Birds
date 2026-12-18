@@ -2850,3 +2850,7 @@ table.eq-table { min-width: 980px; }
 }
 .home-donut-tab.active { background: var(--card); color: var(--accent-900); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .home-donut-tab:focus-visible { outline: 2px solid var(--highlight, var(--accent-600)); outline-offset: 1px; }
+
+/* home: which list the numbers count (with the Tanzania pack on) */
+.home-region { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 0; padding: 8px 12px; border-radius: 12px; background: var(--accent-50); border: 1px solid var(--line); font-size: .9rem; }
+.home-region.tz { background: color-mix(in srgb, var(--highlight, #E69526) 16%, var(--card)); border-color: color-mix(in srgb, var(--highlight, #E69526) 45%, transparent); }

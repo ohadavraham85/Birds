@@ -7,7 +7,7 @@
  * באותו מצב סינון/גרפים וגלילה שהיו כשיצאת ממנו (למשל אחרי לחיצה על גרף). */
 
 import { listObservations, listAllMedia, listLocationRows, getSetting, setSetting } from '../db/repository';
-import { listRegionSpeciesRows, regionObservations, activeRegion } from '../lib/regions';
+import { listRegionSpeciesRows, regionObservations, activeRegion, isTanzaniaEnabled, setActiveRegion } from '../lib/regions';
 import { getSpeciesDetail, isTargetRow } from '../lib/species-details-cache';
 import { generalGroupOf, NO_GROUP } from '../data/species-groups';
 import { speciesNames, speciesLabel, entriesOf, entryImages } from '../lib/observation';
@@ -1132,11 +1132,21 @@ function recentHtml(): string {
     <div class="home-recent">${rows}</div></section>`;
 }
 
+/** With the Tanzania pack on, which list the numbers below count — always shown, with a switch. */
+function regionBarHtml(): string {
+  if (!isTanzaniaEnabled()) return '';
+  const tz = activeRegion() === 'tz';
+  return `<div class="home-region${tz ? ' tz' : ''}">
+    <span>${tz ? 'מוצגים נתוני <b>טנזניה</b> בלבד' : 'מוצגים נתוני <b>ישראל</b>'}</span>
+    <button type="button" class="btn btn-sm" data-home-region="${tz ? 'il' : 'tz'}">${tz ? 'מעבר לישראל' : 'מעבר לטנזניה'}</button>
+  </div>`;
+}
+
 function renderEssentials(): void {
   const active = allObservations.find((o) => o.status === 'active');
   const otd = onThisDayHtml();
   qs(container, '#home-body').innerHTML = draftBannerHtml() + voiceAssistantBarHtml(active, true) +
-    essentialsKpisHtml() + donutCardHtml() + recentHtml() +
+    regionBarHtml() + essentialsKpisHtml() + donutCardHtml() + recentHtml() +
     (otd ? `<section class="home-section">${otd}</section>` : '') +
     `<button type="button" class="btn btn-block home-stats-btn" data-home-go="stats">${icon('chart')} סטטיסטיקה מלאה</button>`;
   renderOnThisDayPhoto();
@@ -1188,6 +1198,8 @@ function onClick(e: Event): void {
     }
     return;
   }
+  const regionBtn = target.closest<HTMLElement>('[data-home-region]');
+  if (regionBtn) { void setActiveRegion(regionBtn.dataset.homeRegion as 'il' | 'tz'); return; } // the region event redraws
   const srcBtn = target.closest<HTMLElement>('[data-donut-source]');
   if (srcBtn) {
     donutSource = srcBtn.dataset.donutSource as DonutSource;
