@@ -2877,3 +2877,26 @@ table.eq-table { min-width: 980px; }
 @media (max-width: 600px) { .view-mode-slider input[type="range"] { width: 110px; } .vms-label { min-width: 6.5em; } }
 
 .vms-ico-lg .icon { width: 22px; height: 22px; }
+
+/* header, OBJ dropped from the text: the full name leads, the Hebrew under it,
+   then the date and the version on one line (so the version isn't cut off) */
+.brand-full { font-size: 1.02rem; font-weight: 700; letter-spacing: .01em; color: #F6F3EB; }
+.brand-sub { font-size: .8rem; }
+.topbar-meta { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.topbar-meta .topbar-version:not(:empty)::before { content: '·'; margin-inline-end: 8px; color: rgba(255, 255, 255, .5); }
+@media (max-width: 600px) {
+  .brand-full { font-size: .8rem; }
+  .brand-sub { font-size: .7rem; }
+  /* phones: no room for the date, but the version stays visible */
+  .topbar-meta { display: flex; }
+  .topbar-meta .topbar-datetime { display: none; }
+  .topbar-meta .topbar-version { display: inline; font-size: .62rem; color: rgba(255, 255, 255, .72); }
+  .topbar-meta .topbar-version::before { content: none !important; }
+  .topbar-title { min-width: 0; }
+  .brand-line, .brand-full { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 420px) {
+  .brand-full { display: inline; font-size: .72rem; letter-spacing: 0; }
+  .topbar-actions { gap: 2px; }
+  .topbar-actions .topbar-btn { width: 38px; min-width: 38px; }
+}

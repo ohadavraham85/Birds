@@ -32,7 +32,7 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: null, // we register manually in main.ts for lifecycle control
       manifest: {
-        name: 'OBJ – Ohad Birding Journal · יומן צפרות אוהד',
+        name: 'Ohad Avraham Birding Journal · יומן צפרות אוהד אברהם',
         short_name: 'OBJ',
         description:
           'מערכת offline-first לניהול ותיעוד תצפיות צפרות, עם סנכרון לשרת כשחוזרת התקשורת.',
