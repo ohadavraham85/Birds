@@ -12,7 +12,9 @@
     try {
       var root = document.documentElement;
       var t = localStorage.getItem('birds-theme'); if (t) root.setAttribute('data-theme', t);
-      var fs = localStorage.getItem('birds-font-size'); if (fs) root.setAttribute('data-font-size', fs);
+      var zm = parseInt(localStorage.getItem('birds-ui-zoom'), 10);
+      if (!(zm >= 80 && zm <= 140)) { var fs = localStorage.getItem('birds-font-size'); zm = fs === 'sm' ? 90 : fs === 'lg' ? 115 : 100; }
+      root.style.zoom = String(zm / 100); root.style.setProperty('--ui-zoom', String(zm / 100));
       var fw = localStorage.getItem('birds-font-weight'); if (fw) root.setAttribute('data-font-weight', fw);
       var dm = localStorage.getItem('birds-display-mode'); if (dm) root.setAttribute('data-display-mode', dm);
       var pl = localStorage.getItem('birds-palette'); if (pl) root.setAttribute('data-palette', pl);

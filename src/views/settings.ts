@@ -40,11 +40,11 @@ import { icon, type IconName } from '../lib/icons';
 import { readExifDate } from '../lib/exif';
 import { primarySpecies } from '../lib/observation';
 import {
-  FONT_SIZES, FONT_WEIGHTS, DISPLAY_MODES, PALETTES, currentPalette, setPalette, type Palette,
-  currentFontSize, currentFontWeight, currentDisplayMode,
-  setFontSize, setFontWeight, setDisplayMode,
+  FONT_WEIGHTS, DISPLAY_MODES, currentZoom, setZoom, ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, PALETTES, currentPalette, setPalette, type Palette,
+  currentFontWeight, currentDisplayMode,
+  setFontWeight, setDisplayMode,
   currentBgPhoto, setBgPhoto, currentCardTransparency, setCardTransparency, MAX_CARD_TRANSPARENCY,
-  type FontSizeId, type FontWeightId, type DisplayModeId,
+  type FontWeightId, type DisplayModeId,
 } from '../lib/theme';
 import { assistantHtml, wireAssistant } from './settings-assistant';
 import { syncGeminiKey } from '../lib/gemini';
@@ -160,7 +160,6 @@ export async function activate(): Promise<void> {
   const notifOnThisDay = await isOnThisDayEnabled();
   const notifInactivity = await isInactivityEnabled();
 
-  const activeFontSize = currentFontSize();
   const activeFontWeight = currentFontWeight();
 
   unsubStatus?.();
@@ -177,7 +176,7 @@ export async function activate(): Promise<void> {
       <button type="button" class="btn btn-sm" id="settings-back">→ הגדרות</button>
       <h2>${icon(meta.icon)} ${meta.title}</h2>
     </div>
-    ${activeCategory === 'appearance' ? appearanceHtml(activeFontSize, activeFontWeight, currentDisplayMode()) : ''}
+    ${activeCategory === 'appearance' ? appearanceHtml(activeFontWeight, currentDisplayMode()) : ''}
     ${activeCategory === 'sync' ? syncHtml(fbCode) : ''}
     ${activeCategory === 'assistant' ? assistantHtml() : ''}
     ${activeCategory === 'notifications' ? notificationsHtml(notifSupported, notifPermission, notifEnabled, notifMigration, notifOnThisDay, notifInactivity) : ''}
@@ -223,7 +222,7 @@ function paletteSwatchHtml(p: Palette, activeId: string): string {
     </button>`;
 }
 
-function appearanceHtml(activeFontSize: FontSizeId, activeFontWeight: FontWeightId, activeDisplayMode: DisplayModeId): string {
+function appearanceHtml(activeFontWeight: FontWeightId, activeDisplayMode: DisplayModeId): string {
   const activePalette = currentPalette().id;
   return `
     <div class="settings-card">
@@ -242,13 +241,16 @@ function appearanceHtml(activeFontSize: FontSizeId, activeFontWeight: FontWeight
         ${PALETTES.filter((p) => p.dark).map((p) => paletteSwatchHtml(p, activePalette)).join('')}
       </div>
 
+      <h4>גודל התצוגה</h4>
+      <div class="zoom-row">
+        <span class="zoom-a zoom-a-sm" aria-hidden="true">א</span>
+        <input type="range" id="s-zoom" min="${ZOOM_MIN}" max="${ZOOM_MAX}" step="${ZOOM_STEP}" value="${currentZoom()}" aria-label="גודל התצוגה">
+        <span class="zoom-a zoom-a-lg" aria-hidden="true">א</span>
+        <output id="s-zoom-val" for="s-zoom">${currentZoom()}%</output>
+      </div>
+      <p class="hint" style="margin:4px 0 14px">מגדיל או מקטין את כל המסך: טקסט, אייקונים, כפתורים והשורות העליונה והתחתונה. <button type="button" class="home-link" id="s-zoom-reset">חזרה ל-100%</button></p>
+
       <div class="row-2">
-        <div>
-          <h4>גודל טקסט</h4>
-          <div class="seg-toggle" id="s-font-size-picker">
-            ${FONT_SIZES.map((f) => `<button type="button" class="seg-btn${f.id === activeFontSize ? ' active' : ''}" data-font-size="${f.id}">${escapeHtml(f.label)}</button>`).join('')}
-          </div>
-        </div>
         <div>
           <h4>משקל טקסט</h4>
           <div class="seg-toggle" id="s-font-weight-picker">
@@ -292,7 +294,11 @@ function appearanceHtml(activeFontSize: FontSizeId, activeFontWeight: FontWeight
 function wireAppearance(): void {
   qs(container, '#s-palette-picker').addEventListener('click', onPalettePick);
   qs(container, '#s-palette-picker-dark').addEventListener('click', onPalettePick);
-  qs(container, '#s-font-size-picker').addEventListener('click', onFontSizePick);
+  const zoom = input(container, '#s-zoom');
+  const zoomVal = qs(container, '#s-zoom-val');
+  // live while dragging, so the change is seen as it's made
+  zoom.addEventListener('input', () => { zoomVal.textContent = `${zoom.value}%`; setZoom(Number(zoom.value)); });
+  qs(container, '#s-zoom-reset').addEventListener('click', () => { zoom.value = '100'; zoomVal.textContent = '100%'; setZoom(100); });
   qs(container, '#s-font-weight-picker').addEventListener('click', onFontWeightPick);
   qs(container, '#s-display-mode-picker').addEventListener('click', onDisplayModePick);
   const bgRange = qs<HTMLInputElement>(container, '#s-bg-photo');
@@ -1584,9 +1590,6 @@ function onPalettePick(e: Event): void {
   if (!btn) return;
   setPalette(btn.dataset.palette!);
   container.querySelectorAll('.palette-swatch').forEach((el) => el.classList.toggle('active', el === btn));
-}
-function onFontSizePick(e: Event): void {
-  pickSeg('#s-font-size-picker', e, (btn) => setFontSize(btn.dataset.fontSize as FontSizeId));
 }
 function onFontWeightPick(e: Event): void {
   pickSeg('#s-font-weight-picker', e, (btn) => setFontWeight(btn.dataset.fontWeight as FontWeightId));

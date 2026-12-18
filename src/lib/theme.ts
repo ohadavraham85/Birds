@@ -92,6 +92,8 @@ const KEYS = {
   bgPhoto: 'birds-bg-photo',
   cardTransparency: 'birds-card-transparency',
   palette: 'birds-palette',
+  /** Display zoom in percent (80–140) — scales the whole interface; read by index.html. */
+  zoom: 'birds-ui-zoom',
   /** The set's computed custom properties, applied by index.html before first paint. */
   paletteCss: 'birds-palette-css',
 } as const;
@@ -112,6 +114,18 @@ export function currentPalette(): Palette {
   const id = localStorage.getItem(KEYS.palette);
   return PALETTES.find((p) => p.id === id) ?? PALETTES.find((p) => p.id === DEFAULT_PALETTE)!;
 }
+export const ZOOM_MIN = 80;
+export const ZOOM_MAX = 140;
+export const ZOOM_STEP = 5;
+
+/** The display zoom in percent. The old size buttons (small / large) carry over as 90 % / 115 %. */
+export function currentZoom(): number {
+  const n = parseInt(localStorage.getItem(KEYS.zoom) ?? '', 10);
+  if (Number.isFinite(n)) return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, n));
+  const old = localStorage.getItem(KEYS.fontSize);
+  return old === 'sm' ? 90 : old === 'lg' ? 115 : 100;
+}
+
 export function currentFontSize(): FontSizeId {
   return readId(KEYS.fontSize, FONT_SIZES, 'md');
 }
@@ -228,7 +242,11 @@ function applyAll(): void {
   root.setAttribute('data-palette', palette.id);
   root.removeAttribute('data-accent');
   root.removeAttribute('data-font-color');
-  root.setAttribute('data-font-size', currentFontSize());
+  root.removeAttribute('data-font-size');
+  // the whole interface — text, icons, bars, spacing — scales together
+  const zoom = currentZoom() / 100;
+  root.style.setProperty('zoom', String(zoom));
+  root.style.setProperty('--ui-zoom', String(zoom));
   root.setAttribute('data-font-weight', currentFontWeight());
   root.setAttribute('data-display-mode', currentDisplayMode());
   root.style.setProperty('--bg-wash', String(1 - currentBgPhoto() / 100));
@@ -246,6 +264,10 @@ function applyAll(): void {
 
 export function setPalette(id: string): void { localStorage.setItem(KEYS.palette, id); applyAll(); }
 export function setFontSize(v: FontSizeId): void { localStorage.setItem(KEYS.fontSize, v); applyAll(); }
+export function setZoom(percent: number): void {
+  localStorage.setItem(KEYS.zoom, String(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(percent)))));
+  applyAll();
+}
 export function setFontWeight(v: FontWeightId): void { localStorage.setItem(KEYS.fontWeight, v); applyAll(); }
 export function setDisplayMode(v: DisplayModeId): void { localStorage.setItem(KEYS.displayMode, v); applyAll(); }
 export function setBgPhoto(v: number): void { localStorage.setItem(KEYS.bgPhoto, String(v)); applyAll(); }
