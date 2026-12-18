@@ -973,14 +973,66 @@ function draftBannerHtml(): string {
   }).join('');
 }
 
+/** The home screen shows only what's needed day to day; every chart and
+ * breakdown is one tap away, in "סטטיסטיקה מלאה" (the old dashboard). */
+let showFullStats = false;
+
+/** Three numbers that matter: species this year, species seen in all, observations this month. */
+function essentialsKpisHtml(): string {
+  const obs = regionObservations(allObservations);
+  const now = new Date();
+  const year = now.getFullYear(), month = now.getMonth();
+  const inYear = obs.filter((o) => new Date(o.dateTime).getFullYear() === year);
+  const inMonth = inYear.filter((o) => new Date(o.dateTime).getMonth() === month);
+  const yearSpecies = new Set(inYear.flatMap((o) => speciesNames(o)));
+  const seen = speciesSets().seen.length;
+  const n = (v: number): string => v.toLocaleString('he-IL');
+  const kpi = (key: string, value: number, label: string): string => `
+    <button type="button" class="home-kpi" data-home-kpi="${key}"><b>${n(value)}</b><span>${label}</span></button>`;
+  return `<div class="home-kpis">
+    ${kpi('year', yearSpecies.size, `מינים ב-${year}`)}
+    ${kpi('seen', seen, 'מינים שראיתי')}
+    ${kpi('month', inMonth.length, `תצפיות ב${MONTH_NAMES[month]}`)}
+  </div>`;
+}
+
+/** The last three observations, with a way into the journal. */
+function recentHtml(): string {
+  const recent = [...allObservations].filter((o) => o.status !== 'active')
+    .sort((a, b) => (a.dateTime < b.dateTime ? 1 : -1)).slice(0, 3);
+  if (!recent.length) return `<div class="home-empty">${icon('binoculars')}<p>עוד אין תצפיות. לחצו על + כדי לרשום את הראשונה.</p></div>`;
+  const rows = recent.map((o) => {
+    const names = speciesNames(o);
+    const when = new Date(o.dateTime).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit' });
+    return `<button type="button" class="home-recent-row" data-recent-id="${o.id}">
+      <span class="home-recent-main"><b>${escapeHtml(o.locationName || 'ללא מיקום')}</b>
+        <span>${escapeHtml(names.slice(0, 3).join(', '))}${names.length > 3 ? ` ועוד ${names.length - 3}` : ''}</span></span>
+      <span class="home-recent-when">${when}</span></button>`;
+  }).join('');
+  return `<section class="home-section">
+    <div class="home-section-head"><h3>תצפיות אחרונות</h3><button type="button" class="home-link" data-home-go="cards">ליומן ←</button></div>
+    <div class="home-recent">${rows}</div></section>`;
+}
+
+function renderEssentials(): void {
+  const active = allObservations.find((o) => o.status === 'active');
+  const otd = onThisDayHtml();
+  qs(container, '#home-body').innerHTML = draftBannerHtml() + voiceAssistantBarHtml(active, true) +
+    essentialsKpisHtml() + recentHtml() +
+    (otd ? `<section class="home-section">${otd}</section>` : '') +
+    `<button type="button" class="btn btn-block home-stats-btn" data-home-go="stats">${icon('chart')} סטטיסטיקה מלאה</button>`;
+  renderOnThisDayPhoto();
+}
+
 function render(): void {
+  if (!showFullStats) { renderEssentials(); return; }
   const widgets: DashWidget[] = [
     { id: 'mySpecies', title: 'המינים שלי', defaultSpan: 12, html: mySpeciesHtml() },
     { id: 'birdOfDay', title: 'ציפור היום', defaultSpan: 6, html: birdOfDayHtml() },
     { id: 'onThisDay', title: 'בתאריך הזה', defaultSpan: 6, html: onThisDayHtml() },
     ...statsWidgets(filteredObservations()),
   ];
-  qs(container, '#home-body').innerHTML = draftBannerHtml() + voiceAssistantBarHtml(allObservations.find((o) => o.status === 'active'), true) + rangeBarHtml() +
+  qs(container, '#home-body').innerHTML = `<div class="home-stats-head"><button type="button" class="btn btn-sm" data-home-go="home">→ חזרה לבית</button><h3>סטטיסטיקה מלאה</h3></div>` + rangeBarHtml() +
     `<div class="dash-toolbar"><span class="hint">גררו את ⠿ כדי להזיז כרטיס, ואת הפינה התחתונה כדי לשנות רוחב וגובה (לחיצה כפולה על הפינה מחזירה לגובה התוכן).</span>
       <button type="button" class="btn btn-sm" id="dash-reset">איפוס סידור</button></div>` +
     dashGridHtml(widgets);
@@ -993,6 +1045,33 @@ function onClick(e: Event): void {
   const target = e.target as HTMLElement;
 
   if (target.closest('[data-voice-assistant]')) { openVoiceAssistant(); return; }
+
+  const go = target.closest<HTMLElement>('[data-home-go]');
+  if (go) {
+    const where = go.dataset.homeGo!;
+    if (where === 'stats' || where === 'home') { showFullStats = where === 'stats'; render(); window.scrollTo({ top: 0 }); document.getElementById('main')?.scrollTo({ top: 0 }); }
+    else navigate(where);
+    return;
+  }
+  const kpi = target.closest<HTMLElement>('[data-home-kpi]');
+  if (kpi) {
+    const k = kpi.dataset.homeKpi;
+    const now = new Date();
+    if (k === 'seen') openSpeciesSet('seen');
+    else if (k === 'year') {
+      const year = now.getFullYear();
+      const names = [...new Set(regionObservations(allObservations).filter((o) => new Date(o.dateTime).getFullYear() === year).flatMap((o) => speciesNames(o)))];
+      navigate('species', { speciesFilter: { label: `מינים ב-${year}`, names } });
+    } else {
+      const pad = (v: number): string => String(v).padStart(2, '0');
+      const from = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+      const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      navigate('cards', { filterFrom: from, filterTo: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(last)}` });
+    }
+    return;
+  }
+  const recentRow = target.closest<HTMLElement>('[data-recent-id]');
+  if (recentRow) { navigate('detail', { viewId: recentRow.dataset.recentId! }); return; }
   if (target.closest('#dash-reset')) { void resetDashLayout().then(render); return; }
 
   if (target.closest('#goals-edit-btn')) {

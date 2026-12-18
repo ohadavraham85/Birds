@@ -2685,3 +2685,31 @@ table.eq-table { min-width: 980px; }
 [data-palette^="obj"] .tab-home .tab-icon { background: var(--accent-700); color: var(--on-accent); }
 [data-palette^="obj"] .tab-home.active .tab-icon { background: var(--highlight); color: var(--on-highlight); }
 [data-palette^="obj"] h2, [data-palette^="obj"] h3 { color: var(--accent-900); }
+
+/* ---------- home: only the essentials ---------- */
+.home-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.home-kpi {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card);
+  font: inherit; color: var(--ink); cursor: pointer; box-shadow: var(--shadow);
+}
+.home-kpi b { font-size: 1.75rem; line-height: 1.1; color: var(--accent-900); }
+.home-kpi span { font-size: .8rem; color: var(--ink-soft); text-align: center; }
+.home-section { margin: 0 0 14px; }
+.home-section-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+.home-section-head h3 { margin: 0; font-size: 1.05rem; }
+.home-link { background: none; border: 0; font: inherit; font-weight: 600; color: var(--accent-900); cursor: pointer; padding: 6px 2px; }
+.home-recent { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: hidden; box-shadow: var(--shadow); }
+.home-recent-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; min-height: 56px;
+  background: none; border: 0; border-top: 1px solid var(--line); font: inherit; color: var(--ink); text-align: start; cursor: pointer;
+}
+.home-recent-row:first-child { border-top: 0; }
+.home-recent-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.home-recent-main span { color: var(--ink-soft); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-recent-when { flex: none; font-size: .82rem; color: var(--ink-soft); }
+.home-empty { text-align: center; color: var(--ink-soft); padding: 26px 10px; }
+.home-empty .icon { width: 40px; height: 40px; }
+.home-stats-btn { margin: 4px 0 20px; }
+.home-stats-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.home-stats-head h3 { margin: 0; }
