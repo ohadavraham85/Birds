@@ -2823,3 +2823,21 @@ table.eq-table { min-width: 980px; }
 .home-legend i { flex: none; width: 12px; height: 12px; border-radius: 4px; }
 .home-legend span { flex: 1; min-width: 0; font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-legend b { flex: none; font-size: .88rem; font-variant-numeric: tabular-nums; }
+
+/* the open observation's two timers: time open (up) and time until it closes (down) */
+.obs-timers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.obs-timer {
+  --t: #2E8C6E;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px 10px;
+  border-radius: var(--radius-card, 16px); background: color-mix(in srgb, var(--t) 12%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--t) 30%, transparent); position: relative; overflow: hidden;
+}
+.obs-timer::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--t); }
+.obs-timer-down { --t: #E69526; }
+.obs-timer-down.soon { --t: #e03131; }
+.obs-timer-label { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; color: var(--ink-soft); }
+.obs-timer-label .icon { width: 15px; height: 15px; }
+.obs-timer b { font-size: 1.7rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--t) 72%, var(--ink)); direction: ltr; }
+.obs-timer-sub { font-size: .76rem; color: var(--ink-soft); }
+.obs-timer-add { display: flex; gap: 6px; margin-top: 6px; }
+.obs-timer-add .btn { padding: 6px 10px; min-height: 34px; font-size: .8rem; }

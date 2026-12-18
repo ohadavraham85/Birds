@@ -67,11 +67,11 @@ export async function syncAutoClose(onClosed?: (o: Observation) => void): Promis
   if (key !== scheduledFor) { scheduledFor = key; await scheduleNotifications(o, at); }
 }
 
-/** "השאר פתוחה עוד שעה" — an hour past whichever is later, now or the planned time. */
-export async function extendAutoClose(id?: string): Promise<number | null> {
+/** "השאר פתוחה עוד שעה" (or any amount) — added to whichever is later, now or the planned time. */
+export async function extendAutoClose(id?: string, ms = EXTEND_MS): Promise<number | null> {
   const o = id ? await getObservation(id) : await activeObservation();
   if (!o || o.status !== 'active') return null;
-  const next = Math.max(Date.now(), closeAtOf(o)) + EXTEND_MS;
+  const next = Math.max(Date.now(), closeAtOf(o)) + ms;
   await saveObservation({ ...o, autoCloseAt: new Date(next).toISOString() });
   return next;
 }

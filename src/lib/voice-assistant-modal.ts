@@ -13,7 +13,7 @@ import { runCommand, getActiveObservation, closeActiveObservation, undoLast, can
 import { entriesOf } from './observation';
 import { navigate } from '../main';
 import { isNativeApp } from './native';
-import { closeAtOf, hhmm } from './auto-close';
+import { closeAtOf, hhmm, extendAutoClose } from './auto-close';
 import { trackingInfo, startObservationTracking, stopObservationTracking } from './active-tracking';
 import { fmtDistance } from './gps-track';
 import type { Observation } from '../types';
@@ -214,12 +214,58 @@ function showVoiceAssistant(listen: boolean): void {
 /** Top-of-screen entry point (home and journal): the active ongoing
  * observation when there is one, otherwise just the button. Clicks are
  * handled by the host view via `[data-voice-assistant]`. */
-/** "נסגרת ב-15:42 (בעוד 2:41)" — when the open observation closes by itself. */
-function closesLabel(o: Observation): string {
+/* ---------- the open observation's two timers ----------
+ * One counts up (how long it's been open), one counts down to when it
+ * closes by itself (lib/auto-close.ts), with buttons that add time. Every
+ * timer on screen ticks from one shared interval. */
+const hms = (ms: number): string => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+function obsTimersHtml(o: Observation): string {
+  const start = new Date(o.startTime || o.dateTime).getTime();
   const at = closeAtOf(o);
-  const left = Math.max(0, at - Date.now());
-  const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000);
-  return `נסגרת ב-${hhmm(at)} (בעוד ${h}:${String(m).padStart(2, '0')})`;
+  ensureTimerTicks();
+  return `
+    <div class="obs-timers" data-obs-id="${o.id}">
+      <div class="obs-timer obs-timer-up">
+        <span class="obs-timer-label">${icon('clock')} זמן בתצפית</span>
+        <b data-count-up="${start}">${hms(Date.now() - start)}</b>
+        <span class="obs-timer-sub">מ-${hhmm(start)}</span>
+      </div>
+      <div class="obs-timer obs-timer-down${at - Date.now() < 10 * 60_000 ? ' soon' : ''}" data-close-box="${at}">
+        <span class="obs-timer-label">${icon('clock')} נסגרת בעוד</span>
+        <b data-count-down="${at}">${hms(at - Date.now())}</b>
+        <span class="obs-timer-sub">ב-${hhmm(at)}</span>
+        <span class="obs-timer-add">
+          <button type="button" class="btn btn-sm" data-extend-ms="${30 * 60_000}" data-extend-id="${o.id}">+30 דק׳</button>
+          <button type="button" class="btn btn-sm" data-extend-ms="${60 * 60_000}" data-extend-id="${o.id}">+שעה</button>
+        </span>
+      </div>
+    </div>`;
+}
+
+let ticking = false;
+function ensureTimerTicks(): void {
+  if (ticking) return;
+  ticking = true;
+  setInterval(() => {
+    const now = Date.now();
+    document.querySelectorAll<HTMLElement>('[data-count-up]').forEach((el) => { el.textContent = hms(now - Number(el.dataset.countUp)); });
+    document.querySelectorAll<HTMLElement>('[data-count-down]').forEach((el) => { el.textContent = hms(Number(el.dataset.countDown) - now); });
+    document.querySelectorAll<HTMLElement>('[data-close-box]').forEach((el) => { el.classList.toggle('soon', Number(el.dataset.closeBox) - now < 10 * 60_000); });
+  }, 1000);
+  // "+30 דק׳" / "+שעה" wherever the timers are shown
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-extend-ms]');
+    if (!btn) return;
+    e.stopPropagation();
+    btn.disabled = true;
+    void extendAutoClose(btn.dataset.extendId, Number(btn.dataset.extendMs)).then((at) => {
+      if (at) toast(`התצפית תיסגר ב-${hhmm(at)}`);
+    }).finally(() => { btn.disabled = false; });
+  }, true);
 }
 
 export function voiceAssistantBarHtml(active: Observation | undefined, withButton: boolean): string {
@@ -230,9 +276,10 @@ export function voiceAssistantBarHtml(active: Observation | undefined, withButto
       <button type="button" class="va-banner" data-voice-assistant>
         <span class="va-live-dot" aria-hidden="true"></span>
         <span class="va-banner-text"><strong>תצפית פעילה${active.locationName ? ` · ${escapeHtml(active.locationName)}` : ''}</strong>
-          <span>מ-${new Date(start).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })} · ${n} מינים · ${closesLabel(active)}</span></span>
+          <span>מ-${new Date(start).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })} · ${n} מינים</span></span>
         <span class="va-banner-mic">${geminiIcon()}</span>
-      </button>`;
+      </button>
+      ${obsTimersHtml(active)}`;
   }
   return withButton ? `<button type="button" class="btn btn-block va-open-btn" data-voice-assistant>${geminiIcon('va-badge')} עוזר קולי</button>` : '';
 }
