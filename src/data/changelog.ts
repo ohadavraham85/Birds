@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 96, date: '2026-12-18',
+    title: 'העדכון הגיע לבד',
+    items: [
+      'אם אתה רואה את ההודעה הזו בלי שהתקנת כלום, העדכון האוטומטי של האפליקציה עובד.',
+    ],
+  },
+  {
     id: 95, date: '2026-12-18',
     title: 'האפליקציה מתעדכנת לבד',
     items: [
