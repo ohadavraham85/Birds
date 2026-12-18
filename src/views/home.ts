@@ -1001,51 +1001,103 @@ function essentialsKpisHtml(): string {
 /** Brand-friendly, clearly distinct segment colors for the home donut. */
 const DONUT_COLORS = ['#E69526', '#2E8C6E', '#5B8DB8', '#C4572C', '#8A6FB0', '#B9A04A', '#6C927A'];
 
-/** "המינים שלי לפי קבוצה" — the species seen, by broad bird group, as a donut. */
-function groupsDonutHtml(): string {
-  const seen = speciesSets().seen;
-  if (!seen.length) return '';
-  const byGroup = new Map<string, string[]>();
-  for (const name of seen) {
-    const raw = generalGroupOf(getSpeciesDetail(name).family || '');
-    const g = raw === NO_GROUP ? 'אחר' : raw;
-    (byGroup.get(g) ?? byGroup.set(g, []).get(g)!).push(name);
+/* ---------- the home donut, with a choice of what it shows ---------- */
+
+type DonutSource = 'groups' | 'places' | 'tags' | 'seasons';
+const DONUT_SOURCES: { id: DonutSource; label: string; title: string; unit: string }[] = [
+  { id: 'groups', label: 'קבוצות', title: 'המינים שלי לפי קבוצה', unit: 'מינים' },
+  { id: 'places', label: 'מקומות', title: 'התצפיות לפי מקום', unit: 'תצפיות' },
+  { id: 'tags', label: 'תגיות', title: 'התצפיות לפי תגית', unit: 'תצפיות' },
+  { id: 'seasons', label: 'עונות', title: 'התצפיות לפי עונה', unit: 'תצפיות' },
+];
+const SEASON_COLORS: Record<string, string> = { 'חורף': '#5B8DB8', 'אביב': '#2E8C6E', 'קיץ': '#E69526', 'סתיו': '#C4572C' };
+let donutSource: DonutSource = (() => {
+  try { const v = localStorage.getItem('birds-home-donut') as DonutSource | null; return DONUT_SOURCES.some((d) => d.id === v) ? v! : 'groups'; } catch { return 'groups'; }
+})();
+
+interface DonutRow { label: string; count: number; color: string; open: () => void }
+
+/** At most `max` slices: the biggest, then one "אחר" for the rest. */
+function topRows(entries: [string, number][], max = 6): [string, number][] {
+  const sorted = [...entries].sort((a, b) => b[1] - a[1]);
+  if (sorted.length <= max) return sorted;
+  const rest = sorted.slice(max - 1).reduce((n, [, c]) => n + c, 0);
+  return [...sorted.slice(0, max - 1), ['אחר', rest]];
+}
+
+function donutRows(source: DonutSource): DonutRow[] {
+  const obs = regionObservations(allObservations);
+  const color = (i: number): string => DONUT_COLORS[i % DONUT_COLORS.length]!;
+  if (source === 'groups') {
+    const byGroup = new Map<string, string[]>();
+    for (const name of speciesSets().seen) {
+      const raw = generalGroupOf(getSpeciesDetail(name).family || '');
+      const g = raw === NO_GROUP ? 'אחר' : raw;
+      (byGroup.get(g) ?? byGroup.set(g, []).get(g)!).push(name);
+    }
+    const other = byGroup.get('אחר') ?? [];
+    byGroup.delete('אחר');
+    let rows = [...byGroup.entries()].sort((a, b) => b[1].length - a[1].length);
+    const keep = other.length || rows.length > 6 ? 5 : 6;
+    const rest = [...rows.slice(keep).flatMap(([, names]) => names), ...other];
+    rows = rows.slice(0, keep);
+    if (rest.length) rows.push(['אחר', rest]);
+    return rows.map(([group, names], i) => ({ label: group, count: names.length, color: color(i), open: () => navigate('species', { speciesFilter: { label: group, names } }) }));
   }
-  const other = byGroup.get('אחר') ?? [];
-  byGroup.delete('אחר');
-  let rows = [...byGroup.entries()].sort((a, b) => b[1].length - a[1].length);
-  const keep = other.length || rows.length > 6 ? 5 : 6;
-  const rest = [...rows.slice(keep).flatMap(([, names]) => names), ...other];
-  rows = rows.slice(0, keep);
-  if (rest.length) rows.push(['אחר', rest]);
-  const total = seen.length;
+  if (source === 'places' || source === 'tags') {
+    const counts = new Map<string, number>();
+    for (const o of obs) {
+      const keys = source === 'places' ? [o.locationName.trim() || 'ללא מיקום'] : (o.tags.length ? o.tags : ['ללא תגית']);
+      for (const k of keys) counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    return topRows([...counts.entries()]).map(([label, count], i) => ({
+      label, count, color: color(i),
+      open: () => (label === 'אחר' ? navigate('cards') : navigate('cards', source === 'places' ? { filterLocation: label } : { filterTag: label })),
+    }));
+  }
+  const seasons = ['חורף', 'אביב', 'קיץ', 'סתיו'];
+  const counts = [0, 0, 0, 0];
+  for (const o of obs) { const m = new Date(o.dateTime).getMonth(); counts[m === 11 || m < 2 ? 0 : m < 5 ? 1 : m < 8 ? 2 : 3]++; }
+  return seasons.map((label, i) => ({ label, count: counts[i]!, color: SEASON_COLORS[label]!, open: () => navigate('cards') })).filter((r) => r.count > 0);
+}
+
+let donutOpeners: (() => void)[] = [];
+
+function donutCardHtml(): string {
+  const meta = DONUT_SOURCES.find((d) => d.id === donutSource)!;
+  const rows = donutRows(donutSource);
+  donutOpeners = rows.map((r) => r.open);
+  const total = rows.reduce((n, r) => n + r.count, 0);
   const R = 74, C = 2 * Math.PI * R;
   let offset = 0;
-  const arcs = rows.map(([, names], i) => {
-    const len = (names.length / total) * C;
+  const arcs = rows.map((r) => {
+    const len = total ? (r.count / total) * C : 0;
     const gap = rows.length > 1 ? Math.min(3, len / 3) : 0;
-    const arc = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${DONUT_COLORS[i % DONUT_COLORS.length]}" stroke-width="30"
+    const arc = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${r.color}" stroke-width="30"
       stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 100 100)"/>`;
     offset += len;
     return arc;
   }).join('');
-  const legend = rows.map(([group, names], i) => `
-    <button type="button" data-home-group="${i}"><i style="background:${DONUT_COLORS[i % DONUT_COLORS.length]}"></i>
-      <span>${escapeHtml(group)}</span><b>${names.length}</b></button>`).join('');
-  donutGroups = rows.map(([group, names]) => ({ group, names }));
+  const legend = rows.length ? rows.map((r, i) => `
+    <button type="button" data-home-slice="${i}"><i style="background:${r.color}"></i>
+      <span>${escapeHtml(r.label)}</span><b>${r.count.toLocaleString('he-IL')}</b></button>`).join('')
+    : '<p class="hint" style="margin:0">אין עדיין נתונים להצגה.</p>';
+  const tabs = DONUT_SOURCES.map((d) => `<button type="button" class="home-donut-tab${d.id === donutSource ? ' active' : ''}" data-donut-source="${d.id}" aria-pressed="${d.id === donutSource}">${d.label}</button>`).join('');
   return `<section class="home-section">
-    <div class="home-section-head"><h3>המינים שלי לפי קבוצה</h3></div>
-    <div class="home-chart">
-      <svg class="home-donut" viewBox="0 0 200 200" role="img" aria-label="המינים שלי לפי קבוצה">
-        <circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="30"/>
-        ${arcs}
-        <text x="100" y="98" text-anchor="middle" font-size="34" font-weight="800">${total.toLocaleString('he-IL')}</text>
-        <text x="100" y="124" text-anchor="middle" font-size="15" opacity=".7">מינים</text>
-      </svg>
-      <div class="home-legend">${legend}</div>
+    <div class="home-section-head"><h3>${meta.title}</h3></div>
+    <div class="home-chart-card">
+      <div class="home-chart">
+        <svg class="home-donut" viewBox="0 0 200 200" role="img" aria-label="${meta.title}">
+          <circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="30"/>
+          ${arcs}
+          <text x="100" y="98" text-anchor="middle" font-size="34" font-weight="800">${total.toLocaleString('he-IL')}</text>
+          <text x="100" y="124" text-anchor="middle" font-size="15" opacity=".7">${meta.unit}</text>
+        </svg>
+        <div class="home-legend">${legend}</div>
+      </div>
+      <div class="home-donut-tabs" role="group" aria-label="מה הגרף מציג">${tabs}</div>
     </div></section>`;
 }
-let donutGroups: { group: string; names: string[] }[] = [];
 
 /** The last three observations, with a way into the journal. */
 function recentHtml(): string {
@@ -1069,7 +1121,7 @@ function renderEssentials(): void {
   const active = allObservations.find((o) => o.status === 'active');
   const otd = onThisDayHtml();
   qs(container, '#home-body').innerHTML = draftBannerHtml() + voiceAssistantBarHtml(active, true) +
-    essentialsKpisHtml() + groupsDonutHtml() + recentHtml() +
+    essentialsKpisHtml() + donutCardHtml() + recentHtml() +
     (otd ? `<section class="home-section">${otd}</section>` : '') +
     `<button type="button" class="btn btn-block home-stats-btn" data-home-go="stats">${icon('chart')} סטטיסטיקה מלאה</button>`;
   renderOnThisDayPhoto();
@@ -1121,12 +1173,15 @@ function onClick(e: Event): void {
     }
     return;
   }
-  const groupBtn = target.closest<HTMLElement>('[data-home-group]');
-  if (groupBtn) {
-    const g = donutGroups[Number(groupBtn.dataset.homeGroup)];
-    if (g) navigate('species', { speciesFilter: { label: g.group, names: g.names } });
+  const srcBtn = target.closest<HTMLElement>('[data-donut-source]');
+  if (srcBtn) {
+    donutSource = srcBtn.dataset.donutSource as DonutSource;
+    try { localStorage.setItem('birds-home-donut', donutSource); } catch { /* storage blocked */ }
+    render();
     return;
   }
+  const slice = target.closest<HTMLElement>('[data-home-slice]');
+  if (slice) { donutOpeners[Number(slice.dataset.homeSlice)]?.(); return; }
   const recentRow = target.closest<HTMLElement>('[data-recent-id]');
   if (recentRow) { navigate('detail', { viewId: recentRow.dataset.recentId! }); return; }
   if (target.closest('#dash-reset')) { void resetDashLayout().then(render); return; }

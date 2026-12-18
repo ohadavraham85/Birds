@@ -2805,12 +2805,13 @@ table.eq-table { min-width: 980px; }
 }
 
 /* ---------- home: color and one chart ---------- */
-.home-kpi { position: relative; overflow: hidden; border: 0; background: color-mix(in srgb, var(--kpi) 13%, var(--card)); box-shadow: 0 1px 0 color-mix(in srgb, var(--kpi) 25%, transparent) inset, var(--shadow); }
+.home-kpi { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); padding-top: 16px; }
 .home-kpi::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--kpi); }
-.home-kpi-ico { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--kpi); color: #fff; margin-bottom: 4px; }
-.home-kpi-ico .icon { width: 19px; height: 19px; }
-.home-kpi b { color: color-mix(in srgb, var(--kpi) 70%, var(--ink)); }
-.home-chart { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 14px; box-shadow: var(--shadow); display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); gap: 16px; align-items: center; }
+.home-kpi-ico { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--kpi) 16%, transparent); color: var(--kpi); margin-bottom: 6px; }
+.home-kpi-ico .icon { width: 21px; height: 21px; stroke-width: 2; }
+.home-kpi b { color: var(--ink); }
+.home-chart-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 14px; box-shadow: var(--shadow); }
+.home-chart { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); gap: 16px; align-items: center; }
 @media (max-width: 380px) { .home-chart { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
 .home-donut { width: 100%; max-width: 170px; aspect-ratio: 1; display: block; }
 .home-donut text { fill: var(--ink); font-family: inherit; }
@@ -2841,3 +2842,11 @@ table.eq-table { min-width: 980px; }
 .obs-timer-sub { font-size: .76rem; color: var(--ink-soft); }
 .obs-timer-add { display: flex; gap: 6px; margin-top: 6px; }
 .obs-timer-add .btn { padding: 6px 10px; min-height: 34px; font-size: .8rem; }
+
+.home-donut-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 12px; background: var(--accent-50); }
+.home-donut-tab {
+  min-height: 38px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: .85rem; font-weight: 600;
+  color: var(--ink-soft); cursor: pointer;
+}
+.home-donut-tab.active { background: var(--card); color: var(--accent-900); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.home-donut-tab:focus-visible { outline: 2px solid var(--highlight, var(--accent-600)); outline-offset: 1px; }
