@@ -17,6 +17,7 @@
 
 import { TZ_SPECIES, TZ_FAMILIES } from '../data/packs/tanzania';
 import { IL_EBIRD, IL_OTHER } from '../data/packs/israel-abundance';
+import { IL_SEASON } from '../data/packs/israel-seasons';
 import { SPECIES_DETAILS } from '../data/species-data';
 import { getSetting, setSetting, listSpeciesRows, listSpeciesRowsWithDeleted, setSpeciesRowRegionResolver, listTagRows, addTag } from '../db/repository';
 import { isInIsrael } from './israel';
@@ -296,6 +297,26 @@ export function israelAbundance(sci: string | undefined): { level: Abundance; la
     ? (records >= r ? 'rare' : records > 0 ? 'vrare' : 'vagrant')
     : records >= vc ? 'vcommon' : records >= c ? 'common' : records >= u ? 'uncommon' : records >= r ? 'rare' : records > 5 ? 'vrare' : 'vagrant';
   return { level, label: ABUNDANCE_LABELS[level], records, estimated };
+}
+
+/** Seasonal status in Israel. */
+export type Season = 'resident' | 'breeder' | 'summer' | 'winter' | 'passage';
+export const SEASON_LABELS: Record<Season, string> = {
+  resident: 'יציב', breeder: 'מקנן', summer: 'מקייץ', winter: 'חורף', passage: 'חולף',
+};
+export const SEASON_ORDER: Season[] = ['resident', 'breeder', 'summer', 'winter', 'passage'];
+
+/** An Israeli-list species' seasonal status — from how its eBird reports spread
+ * over the year (resident / summer visitor both count as breeding). */
+export function israelSeasons(sci: string | undefined): Season[] {
+  const code = sci ? IL_SEASON[sci] : undefined;
+  if (!code) return [];
+  const out: Season[] = [];
+  if (code.includes('R')) out.push('resident', 'breeder');
+  if (code.includes('S')) out.push('summer', 'breeder');
+  if (code.includes('W')) out.push('winter');
+  if (code.includes('P')) out.push('passage');
+  return out;
 }
 
 /** Short marks shown next to a pack species (endemic, rare...). */

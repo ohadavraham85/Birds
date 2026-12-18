@@ -2903,3 +2903,18 @@ table.eq-table { min-width: 980px; }
 
 /* abundance / pack tags: as wide as their word, not stretched to the species name */
 .sp-abund, .sp-packbadge { align-self: flex-start; width: max-content; max-width: 100%; flex: none; }
+
+/* Israel list: abundance + seasonal status (resident, breeder, summer, winter, passage) on one row */
+.sp-badge-row { display: flex; flex-wrap: wrap; gap: 4px; align-self: flex-start; margin-top: 2px; }
+.sp-badge-row .sp-abund { margin-inline-start: 0; }
+.sp-season { display: inline-block; width: max-content; font-size: .72rem; font-weight: 600; padding: 0 8px; border-radius: 999px; border: 1.5px solid currentColor; line-height: 1.5; vertical-align: middle; }
+.sp-season-resident { color: #7a5a2b; }
+.sp-season-breeder { color: #2e7d32; }
+.sp-season-summer { color: #d97706; }
+.sp-season-winter { color: #1d6fb8; }
+.sp-season-passage { color: #0f8a8a; }
+:root[data-theme="dark"] .sp-season-resident { color: #d6b27a; }
+:root[data-theme="dark"] .sp-season-breeder { color: #7fd08a; }
+:root[data-theme="dark"] .sp-season-summer { color: #f5b14a; }
+:root[data-theme="dark"] .sp-season-winter { color: #7ab8f0; }
+:root[data-theme="dark"] .sp-season-passage { color: #5fd0d0; }

@@ -20,7 +20,7 @@ import { toolsToggleHtml, wireToolsToggle, markToolsFiltered } from '../lib/view
 import { openSpeciesDetailsEditor } from '../lib/species-details-editor';
 import { generalGroupOf, generalGroupRank } from '../data/species-groups';
 import { navigate } from '../main';
-import { listRegionSpeciesRows, activeRegion, isTanzaniaEnabled, setActiveRegion, packSpecies, packBadges, speciesTitle, speciesSearchText, packAbundance, israelAbundance, ABUNDANCE_ORDER, type Abundance, ABUNDANCE_LABELS, TZ_NORTHERN_COUNT, type TzScope } from '../lib/regions';
+import { listRegionSpeciesRows, activeRegion, isTanzaniaEnabled, setActiveRegion, packSpecies, packBadges, speciesTitle, speciesSearchText, packAbundance, israelAbundance, israelSeasons, SEASON_LABELS, SEASON_ORDER, type Season, ABUNDANCE_ORDER, type Abundance, ABUNDANCE_LABELS, TZ_NORTHERN_COUNT, type TzScope } from '../lib/regions';
 import type { ViewParams } from './view';
 import type { SpeciesDetail, ObservationImage, SpeciesTag } from '../types';
 import { SPECIES_TAG_LABELS } from '../types';
@@ -51,7 +51,7 @@ function speciesTagBadgeHtml(name: string): string {
 /** The statuses (the target mark is separate). */
 const STATUS_TAGS: SpeciesTag[] = ['seen', 'lifer', 'unseen'];
 
-type SortMode = 'general' | 'abundance' | 'family' | 'alpha' | 'recent' | 'seen' | 'tag' | 'count' | 'details';
+type SortMode = 'general' | 'abundance' | 'season' | 'family' | 'alpha' | 'recent' | 'seen' | 'tag' | 'count' | 'details';
 type SortDir = 'asc' | 'desc';
 
 let container: HTMLElement;
@@ -71,6 +71,8 @@ let selectedTags = new Set<string>();
 let tzScope: TzScope = 'north';
 /** Show only species of one abundance level ('' = all). */
 let abundFilter: Abundance | '' = '';
+/** Show only species of one seasonal status ('' = all; Israel list only). */
+let seasonFilter: Season | '' = '';
 
 /** A species' abundance in the active list: Tanzania (by the current scope) or Israel. */
 function abundanceOf(n: string): { level: Abundance; label: string; records: number; estimated?: boolean } | null {
@@ -118,6 +120,7 @@ export function init(el: HTMLElement): void {
         <option value="alpha">רשימה מלאה (ללא קיבוץ)</option>
         <option value="general">קיבוץ כללי</option>
         <option value="abundance">לפי שכיחות</option>
+        <option value="season" id="sp-opt-season">לפי עונתיות (ישראל)</option>
         <option value="family">קיבוץ לפי משפחה</option>
         <option value="seen">נצפה / לא נצפה</option>
         <option value="details">עם פרטים / ללא פרטים</option>
@@ -128,6 +131,10 @@ export function init(el: HTMLElement): void {
       <select id="sp-abund" class="filter-sel view-tool" aria-label="סינון לפי שכיחות">
         <option value="">כל רמות השכיחות</option>
         ${ABUNDANCE_ORDER.map((a) => `<option value="${a}">${ABUNDANCE_LABELS[a]}</option>`).join('')}
+      </select>
+      <select id="sp-season" class="filter-sel view-tool" aria-label="סינון לפי עונתיות">
+        <option value="">כל העונות</option>
+        ${SEASON_ORDER.map((s) => `<option value="${s}">${SEASON_LABELS[s]}</option>`).join('')}
       </select>
       <button type="button" class="btn btn-icon sp-filter-btn view-tool" id="sp-filter-btn" title="סינון לפי תגית" aria-label="סינון לפי תגית">
         ${icon('filter')}<span class="filter-badge" id="sp-filter-badge" hidden></span>
@@ -155,6 +162,8 @@ export function init(el: HTMLElement): void {
   select(container, '#sp-group').addEventListener('change', (e) => { sortMode = (e.target as HTMLSelectElement).value as SortMode; render(); });
   select(container, '#sp-abund').value = abundFilter;
   select(container, '#sp-abund').addEventListener('change', (e) => { abundFilter = (e.target as HTMLSelectElement).value as Abundance | ''; render(); });
+  select(container, '#sp-season').value = seasonFilter;
+  select(container, '#sp-season').addEventListener('change', (e) => { seasonFilter = (e.target as HTMLSelectElement).value as Season | ''; render(); });
   qs(container, '#sp-filter-btn').addEventListener('click', openFilterModal);
   wireToolsToggle(container, 'sp-tools-btn');
   qs(container, '#sp-preset-clear').addEventListener('click', () => { presetFilter = null; render(); });
@@ -266,6 +275,7 @@ function matches(name: string): boolean {
     if (!`${speciesSearchText(name, d.en, d.sci)} ${d.he} ${d.family}`.toLowerCase().includes(q)) return false;
   }
   if (abundFilter && abundanceOf(name)?.level !== abundFilter) return false;
+  if (seasonFilter && activeRegion() !== 'tz' && !israelSeasons(detailsFor(name).sci).includes(seasonFilter)) return false;
   if (selectedTags.size) {
     const tags = tagsByName[name] ?? new Set(['(ללא תגית)']);
     if (![...tags].some((t) => selectedTags.has(t))) return false;
@@ -280,10 +290,11 @@ function sortAlpha(list: string[]): string[] {
   return [...list].sort((a, b) => (sortDir === 'asc' ? key(a).localeCompare(key(b), 'he') : key(b).localeCompare(key(a), 'he')));
 }
 
-const GROUPED_MODES: readonly SortMode[] = ['general', 'abundance', 'family', 'seen', 'tag', 'details'];
+const GROUPED_MODES: readonly SortMode[] = ['general', 'abundance', 'season', 'family', 'seen', 'tag', 'details'];
 
 function groupKeysOf(n: string): string[] {
   return sortMode === 'abundance' ? [abundanceOf(n)?.label ?? 'אין נתוני שכיחות']
+    : sortMode === 'season' ? (() => { const s = israelSeasons(detailsFor(n).sci); return s.length ? s.map((x) => SEASON_LABELS[x]) : ['אין נתוני עונתיות']; })()
     : sortMode === 'general' ? [generalGroupOf(detailsFor(n).family)]
     : sortMode === 'family' ? [detailsFor(n).family || '(ללא משפחה)']
     : sortMode === 'seen' ? [counts[n] ? 'נצפה' : 'לא נצפה']
@@ -361,11 +372,16 @@ function render(): void {
     : sortDir === 'asc' ? 'מוצג: סדר רגיל' : 'מוצג: סדר הפוך';
 
   renderRegionBar();
+  // seasonal status is about the Israeli list only
+  const tzList = activeRegion() === 'tz';
+  qs<HTMLOptionElement>(container, '#sp-opt-season').hidden = tzList;
+  qs(container, '#sp-season').hidden = tzList;
+  if (tzList && sortMode === 'season') { sortMode = 'general'; select(container, '#sp-group').value = 'general'; }
   const list = names.filter(matches);
   const withDetails = names.filter((n) => detailsFor(n).en).length;
   qs(container, '#sp-summary').textContent = activeRegion() === 'tz'
     ? `טנזניה · ${names.length.toLocaleString('he-IL')} מינים` + (list.length !== names.length ? ` · מוצגים ${list.length.toLocaleString('he-IL')}` : '')
-    : `${names.length} מינים ברשימה · ${withDetails} עם פרטים מלאים` + (query || filterCount || presetFilter || abundFilter ? ` · ${list.length} תואמים לסינון` : '');
+    : `${names.length} מינים ברשימה · ${withDetails} עם פרטים מלאים` + (query || filterCount || presetFilter || abundFilter || seasonFilter ? ` · ${list.length} תואמים לסינון` : '');
   qs(container, '#sp-preset').hidden = !presetFilter;
   qs(container, '#sp-preset-label').textContent = presetFilter?.label ?? '';
   const searchInput = input(container, '#sp-q');
@@ -383,9 +399,12 @@ function render(): void {
     for (const n of list) {
       for (const key of groupKeysOf(n)) (groups.get(key) ?? groups.set(key, []).get(key)!).push(n);
     }
+    const seasonRank = (k: string): number => { const i = SEASON_ORDER.findIndex((s) => SEASON_LABELS[s] === k); return i === -1 ? 99 : i; };
     const abundanceRank = (k: string): number => { const i = ABUNDANCE_ORDER.findIndex((a) => ABUNDANCE_LABELS[a] === k); return i === -1 ? 99 : i; };
     const keys = sortMode === 'abundance'
       ? [...groups.keys()].sort((a, b) => (sortDir === 'asc' ? 1 : -1) * (abundanceRank(a) - abundanceRank(b)))
+      : sortMode === 'season'
+      ? [...groups.keys()].sort((a, b) => (sortDir === 'asc' ? 1 : -1) * (seasonRank(a) - seasonRank(b)))
       : sortMode === 'general'
       ? [...groups.keys()].sort((a, b) => (sortDir === 'asc' ? 1 : -1) * (generalGroupRank(a) - generalGroupRank(b)))
       : sortMode === 'seen'
@@ -631,7 +650,10 @@ function packBadgesHtml(name: string): string {
   const where = tz ? (tzScope === 'north' ? ' במעגל הצפוני' : ' בטנזניה') : ' בישראל';
   const title = a?.estimated ? 'אין למין נתונים ב-eBird (מין רגיש או מזדמן) — הערכה לפי מאגרים אחרים' : `${a?.records.toLocaleString('he-IL')} דיווחים ב-eBird${where}`;
   const abund = a ? `<span class="sp-abund sp-abund-${a.level}" title="${title}">${escapeHtml(a.label)}</span>` : '';
-  if (!tz) return abund;
+  if (!tz) {
+    const seasons = israelSeasons(detailsFor(name).sci).map((s) => `<span class="sp-season sp-season-${s}">${SEASON_LABELS[s]}</span>`).join('');
+    return abund || seasons ? `<span class="sp-badge-row">${abund}${seasons}</span>` : '';
+  }
   return abund + packBadges(name).map((b) => `<span class="sp-packbadge">${escapeHtml(b)}</span>`).join('');
 }
 
@@ -640,7 +662,10 @@ function abundanceDetailsHtml(name: string): string {
   if (activeRegion() !== 'tz') {
     const a = israelAbundance(detailsFor(name).sci);
     if (!a) return '';
-    return `<div><b>שכיחות בישראל:</b> ${escapeHtml(a.label)}${a.estimated ? '' : ` (${a.records.toLocaleString('he-IL')} דיווחים)`}
+    const seasons = israelSeasons(detailsFor(name).sci);
+    const seasonLine = seasons.length ? `<div><b>עונתיות בישראל:</b> ${seasons.map((s) => SEASON_LABELS[s]).join(' · ')}
+      <div class="hint">לפי פיזור הדיווחים ב-eBird לאורך השנה — הערכה, לא תצפיות קינון</div></div>` : '';
+    return seasonLine + `<div><b>שכיחות בישראל:</b> ${escapeHtml(a.label)}${a.estimated ? '' : ` (${a.records.toLocaleString('he-IL')} דיווחים)`}
       <div class="hint">${a.estimated ? 'אין למין נתונים ב-eBird (מין רגיש ש-eBird מסתיר, או מזדמן) — הערכה גסה לפי מאגרים אחרים' : 'לפי מספר הדיווחים ב-eBird בישראל מאז 2000'}</div></div>`;
   }
   const north = packAbundance(name, 'north');
