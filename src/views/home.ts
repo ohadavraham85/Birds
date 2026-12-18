@@ -9,6 +9,7 @@
 import { listObservations, listAllMedia, listLocationRows, getSetting, setSetting } from '../db/repository';
 import { listRegionSpeciesRows, regionObservations, activeRegion } from '../lib/regions';
 import { getSpeciesDetail, isTargetRow } from '../lib/species-details-cache';
+import { generalGroupOf, NO_GROUP } from '../data/species-groups';
 import { speciesNames, speciesLabel, entriesOf, entryImages } from '../lib/observation';
 import { getImageObjectUrl } from '../lib/media';
 import { escapeHtml } from '../lib/markdown';
@@ -987,14 +988,64 @@ function essentialsKpisHtml(): string {
   const yearSpecies = new Set(inYear.flatMap((o) => speciesNames(o)));
   const seen = speciesSets().seen.length;
   const n = (v: number): string => v.toLocaleString('he-IL');
-  const kpi = (key: string, value: number, label: string): string => `
-    <button type="button" class="home-kpi" data-home-kpi="${key}"><b>${n(value)}</b><span>${label}</span></button>`;
+  const kpi = (key: string, value: number, label: string, ico: IconName, color: string): string => `
+    <button type="button" class="home-kpi" data-home-kpi="${key}" style="--kpi:${color}">
+      <span class="home-kpi-ico">${icon(ico)}</span><b>${n(value)}</b><span>${label}</span></button>`;
   return `<div class="home-kpis">
-    ${kpi('year', yearSpecies.size, `מינים ב-${year}`)}
-    ${kpi('seen', seen, 'מינים שראיתי')}
-    ${kpi('month', inMonth.length, `תצפיות ב${MONTH_NAMES[month]}`)}
+    ${kpi('year', yearSpecies.size, `מינים ב-${year}`, 'calendar', '#E69526')}
+    ${kpi('seen', seen, 'מינים שראיתי', 'binoculars', '#2E8C6E')}
+    ${kpi('month', inMonth.length, `תצפיות ב${MONTH_NAMES[month]}`, 'journal', '#5B8DB8')}
   </div>`;
 }
+
+/** Brand-friendly, clearly distinct segment colors for the home donut. */
+const DONUT_COLORS = ['#E69526', '#2E8C6E', '#5B8DB8', '#C4572C', '#8A6FB0', '#B9A04A', '#6C927A'];
+
+/** "המינים שלי לפי קבוצה" — the species seen, by broad bird group, as a donut. */
+function groupsDonutHtml(): string {
+  const seen = speciesSets().seen;
+  if (!seen.length) return '';
+  const byGroup = new Map<string, string[]>();
+  for (const name of seen) {
+    const raw = generalGroupOf(getSpeciesDetail(name).family || '');
+    const g = raw === NO_GROUP ? 'אחר' : raw;
+    (byGroup.get(g) ?? byGroup.set(g, []).get(g)!).push(name);
+  }
+  const other = byGroup.get('אחר') ?? [];
+  byGroup.delete('אחר');
+  let rows = [...byGroup.entries()].sort((a, b) => b[1].length - a[1].length);
+  const keep = other.length || rows.length > 6 ? 5 : 6;
+  const rest = [...rows.slice(keep).flatMap(([, names]) => names), ...other];
+  rows = rows.slice(0, keep);
+  if (rest.length) rows.push(['אחר', rest]);
+  const total = seen.length;
+  const R = 74, C = 2 * Math.PI * R;
+  let offset = 0;
+  const arcs = rows.map(([, names], i) => {
+    const len = (names.length / total) * C;
+    const gap = rows.length > 1 ? Math.min(3, len / 3) : 0;
+    const arc = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${DONUT_COLORS[i % DONUT_COLORS.length]}" stroke-width="30"
+      stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 100 100)"/>`;
+    offset += len;
+    return arc;
+  }).join('');
+  const legend = rows.map(([group, names], i) => `
+    <button type="button" data-home-group="${i}"><i style="background:${DONUT_COLORS[i % DONUT_COLORS.length]}"></i>
+      <span>${escapeHtml(group)}</span><b>${names.length}</b></button>`).join('');
+  donutGroups = rows.map(([group, names]) => ({ group, names }));
+  return `<section class="home-section">
+    <div class="home-section-head"><h3>המינים שלי לפי קבוצה</h3></div>
+    <div class="home-chart">
+      <svg class="home-donut" viewBox="0 0 200 200" role="img" aria-label="המינים שלי לפי קבוצה">
+        <circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="30"/>
+        ${arcs}
+        <text x="100" y="98" text-anchor="middle" font-size="34" font-weight="800">${total.toLocaleString('he-IL')}</text>
+        <text x="100" y="124" text-anchor="middle" font-size="15" opacity=".7">מינים</text>
+      </svg>
+      <div class="home-legend">${legend}</div>
+    </div></section>`;
+}
+let donutGroups: { group: string; names: string[] }[] = [];
 
 /** The last three observations, with a way into the journal. */
 function recentHtml(): string {
@@ -1018,7 +1069,7 @@ function renderEssentials(): void {
   const active = allObservations.find((o) => o.status === 'active');
   const otd = onThisDayHtml();
   qs(container, '#home-body').innerHTML = draftBannerHtml() + voiceAssistantBarHtml(active, true) +
-    essentialsKpisHtml() + recentHtml() +
+    essentialsKpisHtml() + groupsDonutHtml() + recentHtml() +
     (otd ? `<section class="home-section">${otd}</section>` : '') +
     `<button type="button" class="btn btn-block home-stats-btn" data-home-go="stats">${icon('chart')} סטטיסטיקה מלאה</button>`;
   renderOnThisDayPhoto();
@@ -1068,6 +1119,12 @@ function onClick(e: Event): void {
       const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       navigate('cards', { filterFrom: from, filterTo: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(last)}` });
     }
+    return;
+  }
+  const groupBtn = target.closest<HTMLElement>('[data-home-group]');
+  if (groupBtn) {
+    const g = donutGroups[Number(groupBtn.dataset.homeGroup)];
+    if (g) navigate('species', { speciesFilter: { label: g.group, names: g.names } });
     return;
   }
   const recentRow = target.closest<HTMLElement>('[data-recent-id]');
