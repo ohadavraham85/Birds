@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2d6a4f">
+  <meta name="theme-color" content="#0D3226">
   <meta name="description" content="מערכת offline-first לניהול ותיעוד תצפיות צפרות, עם סנכרון לשרת כשחוזרת התקשורת">
-  <title>יומן צפרות</title>
+  <title>OBJ – יומן צפרות אוהד</title>
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <script>
@@ -17,7 +17,7 @@
       var dm = localStorage.getItem('birds-display-mode'); if (dm) root.setAttribute('data-display-mode', dm);
       var pl = localStorage.getItem('birds-palette'); if (pl) root.setAttribute('data-palette', pl);
       var pc = localStorage.getItem('birds-palette-css'); if (pc) root.style.cssText += ';' + pc;
-      var bar = pc && /--accent-700:([^;]+)/.exec(pc); if (bar) document.querySelector('meta[name="theme-color"]').setAttribute('content', bar[1]);
+      var bar = pc && (/--bar-start:([^;]+)/.exec(pc) || /--accent-700:([^;]+)/.exec(pc)); if (bar) document.querySelector('meta[name="theme-color"]').setAttribute('content', bar[1]);
       var bp = parseInt(localStorage.getItem('birds-bg-photo'), 10); if (bp >= 0 && bp <= 100) root.style.setProperty('--bg-wash', String(1 - bp / 100));
       var ct = parseInt(localStorage.getItem('birds-card-transparency'), 10); if (ct >= 0 && ct <= 90) root.style.setProperty('--card-opacity', String(1 - ct / 100));
     } catch (e) {}
@@ -31,9 +31,9 @@
   <header class="topbar">
     <span class="topbar-flying-bird" aria-hidden="true" data-icon="bird"></span>
     <div class="topbar-title">
-      <span class="logo" data-icon="logo" aria-hidden="true"></span>
+      <img class="brand-logo" src="/brand/obj-owl.svg" alt="" aria-hidden="true">
       <div class="topbar-title-text">
-        <h1>יומן צפרות<span class="topbar-owner"> - אוהד אברהם</span></h1>
+        <h1 class="brand-title"><span class="brand-name">OBJ</span><span class="brand-sub">יומן צפרות אוהד</span></h1>
         <span class="topbar-datetime" id="topbar-datetime"></span>
         <span class="topbar-version" id="topbar-version"></span>
       </div>
@@ -41,6 +41,7 @@
     <div class="topbar-actions">
       <span id="sync-pill" class="sync-pill" hidden></span>
       <span id="net-status" class="net-status" title="מצב חיבור"></span>
+      <button id="theme-toggle" class="topbar-btn" title="מצב כהה" aria-label="מעבר בין מצב בהיר לכהה"></button>
       <button id="whats-new-btn" class="topbar-btn whats-new-btn" title="מה חדש" aria-label="מה חדש"></button>
       <button id="nav-action" class="topbar-btn" title="הגדרות" aria-label="הגדרות"></button>
     </div>

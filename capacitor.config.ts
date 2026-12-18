@@ -7,7 +7,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'io.github.ohadavraham85.birds',
-  appName: 'יומן צפרות',
+  appName: 'OBJ יומן צפרות',
   webDir: 'dist',
   android: {
     // The app's own pages only; no mixed http content.

@@ -23,9 +23,24 @@ export interface Palette {
   accent: string;
   /** Second accent — the far end of the gradients. */
   accent2: string;
+  /** Text on the main accent (buttons, the selected tab) — white unless set. */
+  onAccent?: string;
+  /** Highlight color for badges and marked items — the brand's amber. */
+  highlight?: string;
+  /** Soft secondary color for subtle card backgrounds, secondary tags and borders. */
+  sage?: string;
+  /** The top bar's own gradient, when it isn't the accents (the OBJ sets keep it forest green in both modes). */
+  bar?: [string, string];
 }
 
+/** The OBJ brand (Ohad Avraham Birding Journal): forest green, amber gold,
+ * sage, warm off-white and slate green — a light and a dark set, switched by
+ * the sun/moon button in the top bar. */
+export const BRAND = { forest: '#0D3226', amber: '#E69526', sage: '#6C927A', offWhite: '#F6F3EB', slate: '#15231F' } as const;
+
 export const PALETTES: readonly Palette[] = [
+  { id: 'obj-light', label: 'OBJ בהיר', dark: false, bg: BRAND.offWhite, card: '#FFFDF8', text: BRAND.forest, accent: BRAND.forest, accent2: '#1E5240', onAccent: BRAND.offWhite, highlight: BRAND.amber, sage: BRAND.sage, bar: [BRAND.forest, '#1E5240'] },
+  { id: 'obj-dark', label: 'OBJ כהה', dark: true, bg: BRAND.slate, card: BRAND.forest, text: BRAND.offWhite, accent: BRAND.amber, accent2: '#F0B04F', onAccent: BRAND.slate, highlight: BRAND.amber, sage: BRAND.sage, bar: [BRAND.forest, '#0A271E'] },
   { id: 'sunset', label: 'שקיעה טרופית', dark: false, bg: '#fff6ef', card: '#fffdfb', text: '#2b1d2e', accent: '#d9434f', accent2: '#f08a4b' },
   { id: 'ocean', label: 'אוקיינוס', dark: false, bg: '#eef7fb', card: '#ffffff', text: '#0d2b3e', accent: '#0a6fb5', accent2: '#00a6c7' },
   { id: 'rainforest', label: 'יער גשם', dark: false, bg: '#eefaf2', card: '#ffffff', text: '#12301f', accent: '#13894f', accent2: '#5aa832' },
@@ -42,7 +57,7 @@ export const PALETTES: readonly Palette[] = [
   { id: 'midnight', label: 'חצות כחולה', dark: true, bg: '#0d1726', card: '#16233a', text: '#e8f0ff', accent: '#2f74e0', accent2: '#38b6e8' },
   { id: 'nightrose', label: 'ורד לילה', dark: true, bg: '#160d18', card: '#24162a', text: '#fbeefc', accent: '#e0359a', accent2: '#8a52c4' },
 ];
-export const DEFAULT_PALETTE = 'ocean';
+export const DEFAULT_PALETTE = 'obj-light';
 
 export const FONT_SIZES = [
   { id: 'sm', label: 'קטן' },
@@ -147,7 +162,12 @@ export function paletteVars(p: Palette): Record<string, string> {
     '--accent-2': p.accent2,
     '--accent-mid': mix(p.accent, p.accent2, 0.5),
     '--primary-shadow': rgba(p.accent, p.dark ? 0.45 : 0.38),
-    '--topbar-end': p.accent2,
+    '--topbar-end': p.bar?.[1] ?? p.accent2,
+    '--bar-start': p.bar?.[0] ?? p.accent,
+    '--bar-end': p.bar?.[1] ?? p.accent2,
+    '--on-accent': p.onAccent ?? white,
+    '--highlight': p.highlight ?? p.accent2,
+    '--on-highlight': p.highlight ? (p.dark ? p.bg : BRAND.slate) : white,
     '--empty-overlay': rgba(p.bg, 0.85),
   };
   if (p.dark) {
@@ -170,7 +190,32 @@ export function paletteVars(p: Palette): Record<string, string> {
       '--shadow': `0 1px 2px ${rgba(p.text, 0.1)}`, '--shadow-lg': `0 6px 18px ${rgba(p.text, 0.15)}`,
     });
   }
+  if (p.sage) {
+    // the brand's sage carries the soft backgrounds and the borders
+    Object.assign(v, {
+      '--sage': p.sage,
+      '--line': mix(p.sage, p.bg, p.dark ? 0.55 : 0.62),
+      '--accent-100': mix(p.sage, p.dark ? p.bg : white, p.dark ? 0.62 : 0.74),
+      '--accent-50': mix(p.sage, p.dark ? p.bg : white, p.dark ? 0.8 : 0.88),
+      '--accent-900': p.dark ? mix(p.highlight ?? p.accent, white, 0.25) : p.accent,
+    });
+  }
   return v;
+}
+
+/** One-time switch to the OBJ brand set (light or dark, by the set in use). */
+function adoptBrandOnce(): void {
+  try {
+    if (localStorage.getItem('birds-brand') === 'obj1') return;
+    const was = PALETTES.find((p) => p.id === localStorage.getItem(KEYS.palette));
+    localStorage.setItem(KEYS.palette, was?.dark ? 'obj-dark' : 'obj-light');
+    localStorage.setItem('birds-brand', 'obj1');
+  } catch { /* private mode */ }
+}
+
+/** The top bar's sun/moon button: OBJ light ⇄ OBJ dark (from any other set, to the OBJ set of the other brightness). */
+export function toggleLightDark(): void {
+  setPalette(currentPalette().dark ? 'obj-light' : 'obj-dark');
 }
 
 function applyAll(): void {
@@ -195,7 +240,8 @@ function applyAll(): void {
   } catch { /* private mode */ }
   // The phone's own status bar follows the set too.
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = palette.accent;
+  if (meta) meta.content = palette.bar?.[0] ?? palette.accent;
+  document.dispatchEvent(new CustomEvent('birds:theme-changed', { detail: palette }));
 }
 
 export function setPalette(id: string): void { localStorage.setItem(KEYS.palette, id); applyAll(); }
@@ -207,5 +253,6 @@ export function setCardTransparency(v: number): void { localStorage.setItem(KEYS
 
 /** Call once at startup — idempotent with the inline head snippet in index.html. */
 export function initTheme(): void {
+  adoptBrandOnce();
   applyAll();
 }

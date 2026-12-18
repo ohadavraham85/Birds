@@ -8,7 +8,7 @@ import { seedSpeciesIfEmpty, onDataChanged, listObservations } from './db/reposi
 import { SPECIES_SEED, SPECIES_SEED_VERSION } from './data/species-seed';
 import { toast, showModal } from './lib/ui';
 import { qs } from './lib/dom';
-import { initTheme } from './lib/theme';
+import { initTheme, toggleLightDark, currentPalette } from './lib/theme';
 import { hydrateIcons, icon, type IconName } from './lib/icons';
 import { setupWhatsNewButton, unseenChangelog, changelogEntriesHtml, markChangelogSeen, openWhatsNew } from './lib/whats-new';
 import { initFirebaseSyncFromSettings, onFirebaseSyncStatus, type FirebaseSyncStatus } from './firebase/firestore-sync';
@@ -162,6 +162,17 @@ function setupNav(): void {
   });
 
   document.getElementById('fab')!.addEventListener('click', () => navigate('form'));
+
+  // light / dark: the sun or moon shows the mode the button switches to
+  const themeBtn = document.getElementById('theme-toggle')!;
+  const syncThemeBtn = (): void => {
+    const dark = currentPalette().dark;
+    themeBtn.innerHTML = icon(dark ? 'sun' : 'moon', 'icon-lg');
+    themeBtn.title = dark ? 'מצב בהיר' : 'מצב כהה';
+  };
+  syncThemeBtn();
+  themeBtn.addEventListener('click', () => { toggleLightDark(); syncThemeBtn(); });
+  document.addEventListener('birds:theme-changed', syncThemeBtn);
 
   window.addEventListener('popstate', (e: PopStateEvent) => {
     const state = e.state as NavState | null;

@@ -32,8 +32,8 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: null, // we register manually in main.ts for lifecycle control
       manifest: {
-        name: 'יומן צפרות — ניהול ותיעוד תצפיות',
-        short_name: 'יומן צפרות',
+        name: 'OBJ – יומן צפרות אוהד',
+        short_name: 'OBJ',
         description:
           'מערכת offline-first לניהול ותיעוד תצפיות צפרות, עם סנכרון לשרת כשחוזרת התקשורת.',
         lang: 'he',
@@ -41,11 +41,10 @@ export default defineConfig({
         start_url: '.',
         scope: '.',
         display: 'standalone',
-        background_color: '#fbfdfb',
+        background_color: '#0D3226',
         // Android paints its navigation bar (below the app's tab bar) in this
-        // fixed color — it can't follow the chosen color set, so it matches
-        // the white tab bar instead of being the old green.
-        theme_color: '#ffffff',
+        // fixed color — it can't follow the chosen color set; the OBJ brand's off-white.
+        theme_color: '#F6F3EB',
         categories: ['productivity', 'utilities'],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

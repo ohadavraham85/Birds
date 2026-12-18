@@ -3,7 +3,13 @@
  * inherit color/size from their surrounding text via the `.icon` CSS class,
  * so they drop into template strings the same way an emoji character did. */
 
+import owlSvg from '../../public/brand/obj-owl.svg?raw';
+
 const PATHS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  feather: '<path d="M20.2 3.8a6 6 0 0 0-8.5 0L5.6 9.9A2 2 0 0 0 5 11.3V19h7.7a2 2 0 0 0 1.4-.6l6.1-6.1a6 6 0 0 0 0-8.5Z"/><path d="M16 8 3 21M17.5 15H9"/>',
+  nest: '<path d="M3 13h18a9 6 0 0 1-18 0Z"/><path d="M5.5 16.5c3.5 1 9.5 1 13 0"/><circle cx="9.5" cy="10" r="2.6"/><circle cx="14.6" cy="9.6" r="3"/>',
   logo: '<circle cx="7.5" cy="12" r="4.2"/><circle cx="16.5" cy="12" r="4.2"/><path d="M11.2 12h1.6"/><circle cx="7.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="16.5" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
   journal: '<path d="M4 5.5c2-1 5-1 8 0v13c-3-1-6-1-8 0v-13Z"/><path d="M20 5.5c-2-1-5-1-8 0v13c3-1 6-1 8 0v-13Z"/>',
   home: '<path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/>',
@@ -75,11 +81,24 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
+/** The OBJ line owl (public/brand/obj-owl.svg) as one hidden <symbol>, so
+ * every bird icon is a light <use>: the amber lines stay amber and the
+ * off-white letters take the text color (forest in light mode, off-white in dark). */
+function ensureOwlSymbol(): void {
+  if (typeof document === 'undefined' || document.getElementById('obj-owl')) return;
+  const viewBox = /viewBox="([^"]+)"/.exec(owlSvg)?.[1] ?? '0 0 632 1228';
+  const paths = owlSvg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/fill="#F6F3EB"/g, 'fill="currentColor"');
+  const holder = document.createElement('div');
+  holder.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="obj-owl" viewBox="${viewBox}">${paths}</symbol></svg>`;
+  document.body.prepend(holder.firstElementChild!);
+}
+
 export function icon(name: IconName, extraClass = ''): string {
-  // Reuses the app's own owl artwork (public/icons/icon.svg) rather than a
-  // drawn glyph or emoji — after repeated attempts at an abstract bird icon
-  // read as unclear, this is the app's own established visual identity.
-  if (name === 'bird') return `<img src="${import.meta.env.BASE_URL}icons/icon.svg" class="icon icon-logo${extraClass ? ' ' + extraClass : ''}" alt="ציפור">`;
+  // The bird icon is the app's own owl logo (the OBJ line owl).
+  if (name === 'bird') {
+    ensureOwlSymbol();
+    return `<svg class="icon icon-logo${extraClass ? ' ' + extraClass : ''}" viewBox="0 0 632 1228" role="img" aria-label="ציפור"><use href="#obj-owl"/></svg>`;
+  }
   return `<svg class="icon${extraClass ? ' ' + extraClass : ''}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
 }
 

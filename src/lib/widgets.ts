@@ -131,6 +131,14 @@ function unseenOrder(list: string[]): string[] {
   return [...list].sort((a, b) => common(a) - common(b) || key(a).localeCompare(key(b)));
 }
 
+/** Widget colors from the chosen set. The OBJ sets put white text on a forest-green header (an amber one would be hard to read). */
+function widgetTheme(): { card: string; text: string; accent: string; accent2: string; dark: boolean } {
+  const { id, card, text, accent, accent2, dark } = currentPalette();
+  if (id === 'obj-light') return { card, text, accent: '#0D3226', accent2: '#2E6B52', dark };
+  if (id === 'obj-dark') return { card, text, accent: '#2E6B52', accent2: '#0D3226', dark };
+  return { card, text, accent, accent2, dark };
+}
+
 function dashboardFor(observations: Observation[], liferCount: number, seenCount: number): WidgetSnapshot['dashboard'] {
   const now = new Date();
   const year = String(now.getFullYear());
@@ -209,7 +217,7 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
     dashboard: dashboardFor(regional.observations, sets.lifers.length, sets.seen.length),
     map: { caption: '', ...(await mapBaseFor()), focus: null, pins: [] },
     updated: `עודכן ${time(new Date().toISOString())}`,
-    theme: (({ card, text, accent, accent2, dark }) => ({ card, text, accent, accent2, dark }))(currentPalette()),
+    theme: widgetTheme(),
   };
   snapshot.speciesStatusCounts.all = snapshot.speciesList.length;
   for (const sp of snapshot.speciesList) {
