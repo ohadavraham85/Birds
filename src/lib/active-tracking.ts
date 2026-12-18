@@ -10,6 +10,7 @@ import { isNativeApp } from './native';
 import { getObservation, getTrack, saveTrack } from '../db/repository';
 import { getActiveObservation } from './voice-assistant';
 import { listDrafts } from './draft';
+import { closeAtOf, hhmm } from './auto-close';
 import { entriesOf } from './observation';
 import { classify, totalDistanceMeters } from './gps-track';
 import { renderTrackPreview } from './track-preview';
@@ -33,15 +34,22 @@ function titleOf(o: Observation): string {
 function detailOf(o: Observation): string {
   const list = entriesOf(o).filter((e) => e.species);
   const start = new Date(o.startTime || o.dateTime).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
-  if (!list.length) return `מ-${start} · עדיין אין מינים`;
+  const closes = ` · נסגרת ב-${hhmm(closeAtOf(o))}`;
+  if (!list.length) return `מ-${start}${closes} · עדיין אין מינים`;
   const names = list.slice(0, 5).map((e) => (e.quantity > 1 ? `${e.species} ×${e.quantity}` : e.species)).join(', ');
-  return `מ-${start} · ${list.length} מינים: ${names}${list.length > 5 ? '…' : ''}`;
+  return `מ-${start}${closes} · ${list.length} מינים: ${names}${list.length > 5 ? '…' : ''}`;
 }
 
 /** Adds the recorded points to the observation's track (keeping a route
  * recorded earlier, e.g. before a pause) and saves it. */
 async function saveRecordedPoints(obsId: string, recorded: TrackPoint[]): Promise<void> {
-  if (!(await getObservation(obsId))) return; // deleted meanwhile
+  const obs = await getObservation(obsId);
+  if (!obs) return; // deleted meanwhile
+  // closed by itself (lib/auto-close.ts) while still recording — the route ends when it closed
+  if (obs.status === 'completed' && obs.endTime) {
+    const end = new Date(obs.endTime).getTime() + 60_000;
+    recorded = recorded.filter((p) => p.t <= end);
+  }
   const existing = await getTrack(obsId);
   const old = existing && !existing.deleted ? existing.points : [];
   const seen = new Set(old.map((p) => p.t));

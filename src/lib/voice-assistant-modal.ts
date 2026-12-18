@@ -13,6 +13,7 @@ import { runCommand, getActiveObservation, closeActiveObservation, undoLast, can
 import { entriesOf } from './observation';
 import { navigate } from '../main';
 import { isNativeApp } from './native';
+import { closeAtOf, hhmm } from './auto-close';
 import { trackingInfo, startObservationTracking, stopObservationTracking } from './active-tracking';
 import { fmtDistance } from './gps-track';
 import type { Observation } from '../types';
@@ -213,6 +214,14 @@ function showVoiceAssistant(listen: boolean): void {
 /** Top-of-screen entry point (home and journal): the active ongoing
  * observation when there is one, otherwise just the button. Clicks are
  * handled by the host view via `[data-voice-assistant]`. */
+/** "נסגרת ב-15:42 (בעוד 2:41)" — when the open observation closes by itself. */
+function closesLabel(o: Observation): string {
+  const at = closeAtOf(o);
+  const left = Math.max(0, at - Date.now());
+  const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000);
+  return `נסגרת ב-${hhmm(at)} (בעוד ${h}:${String(m).padStart(2, '0')})`;
+}
+
 export function voiceAssistantBarHtml(active: Observation | undefined, withButton: boolean): string {
   if (active) {
     const start = active.startTime || active.dateTime;
@@ -221,7 +230,7 @@ export function voiceAssistantBarHtml(active: Observation | undefined, withButto
       <button type="button" class="va-banner" data-voice-assistant>
         <span class="va-live-dot" aria-hidden="true"></span>
         <span class="va-banner-text"><strong>תצפית פעילה${active.locationName ? ` · ${escapeHtml(active.locationName)}` : ''}</strong>
-          <span>מ-${new Date(start).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })} · ${n} מינים</span></span>
+          <span>מ-${new Date(start).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })} · ${n} מינים · ${closesLabel(active)}</span></span>
         <span class="va-banner-mic">${geminiIcon()}</span>
       </button>`;
   }

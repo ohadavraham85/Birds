@@ -39,6 +39,7 @@ import { checkOta, applyOta, otaReady, confirmOtaStarted } from './lib/ota';
 import { setupAppLinks } from './lib/app-links';
 import { startWidgetSync, refreshWidgets } from './lib/widgets';
 import { loadRegionSettings, startRegionAutoSwitch } from './lib/regions';
+import { syncAutoClose } from './lib/auto-close';
 import { startNearbySync } from './lib/nearby-sites';
 
 // Calendar is no longer a standalone routable view — it's folded into the
@@ -529,6 +530,15 @@ async function init(): Promise<void> {
     refreshWidgets();
   });
   startRegionAutoSwitch();
+
+  // An open observation closes by itself 3 hours after it was opened (lib/auto-close.ts).
+  const autoClose = (): void => {
+    void syncAutoClose((o) => toast(`התצפית${o.locationName ? ` ב${o.locationName}` : ''} נסגרה אוטומטית אחרי 3 שעות`, false, 6000)).catch(() => undefined);
+  };
+  let autoCloseTimer: ReturnType<typeof setTimeout> | undefined;
+  onDataChanged(() => { clearTimeout(autoCloseTimer); autoCloseTimer = setTimeout(autoClose, 1000); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoClose(); });
+  autoClose();
 
   // A hard refresh always lands on Home — in-session back/forward is the only
   // thing the hash fragment is meant to drive; per-view params (which

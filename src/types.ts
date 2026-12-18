@@ -59,6 +59,9 @@ export interface Observation {
    * 'completed' once closed. Absent on ordinary observations. At most one is
    * active at a time. */
   status?: 'active' | 'completed';
+  /** An open observation closes by itself at this time (lib/auto-close.ts) —
+   * absent means 3 hours after it was opened; "השאר פתוחה" moves it on. */
+  autoCloseAt?: string;
   /** 'tz' — logged while the Tanzania list was active. Only matters for an
    * observation without a point; with one, its point decides (lib/regions.ts). */
   region?: 'tz';

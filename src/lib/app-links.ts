@@ -16,6 +16,7 @@ import { openAddLocation } from './add-location';
 import { handleSharedLocation } from './shared-location';
 import { quickVoice } from './quick-voice';
 import { closeActiveObservation, getActiveObservation } from './voice-assistant';
+import { extendAutoClose, hhmm } from './auto-close';
 import { onObservationOpened, refreshActiveObservation, startObservationTracking } from './active-tracking';
 import { initNativeNotifications, checkAndNotify } from './notifications';
 import { onDataChanged, listObservations } from '../db/repository';
@@ -124,9 +125,15 @@ async function setupNotifications(): Promise<void> {
   window.addEventListener('birds:observation-opened', (e) => { void onObservationOpened(String((e as CustomEvent).detail)); });
   // reminders: a tap opens what they're about
   try {
-    await LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
-      const url = String((notification.extra as { url?: string } | undefined)?.url || '');
-      if (url) openAppLink(url);
+    await LocalNotifications.addListener('localNotificationActionPerformed', ({ notification, actionId }) => {
+      const extra = (notification.extra ?? {}) as { url?: string; obsId?: string };
+      // the auto-close warning's buttons (lib/auto-close.ts)
+      if (actionId === 'keep') {
+        void extendAutoClose(extra.obsId).then((at) => { if (at) toast(`התצפית נשארת פתוחה עד ${hhmm(at)}`, false, 5000); });
+        return;
+      }
+      if (actionId === 'close') { openAppLink(`birds://close?id=${encodeURIComponent(extra.obsId || '')}`); return; }
+      if (extra.url) openAppLink(extra.url);
     });
   } catch { /* the plugin isn't there — the open-observation notification still works */ }
   await initNativeNotifications().catch(() => undefined);
