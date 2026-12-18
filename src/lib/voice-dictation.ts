@@ -16,6 +16,73 @@
 import { SpeechRecognition as NativeSpeech } from '@capacitor-community/speech-recognition';
 import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './native';
+import { listRegionSpecies } from './regions';
+import { listLocationRows } from '../db/repository';
+
+/** Every recording is exactly this long — a red bar counts it down. */
+export const RECORD_MS = 4000;
+
+/* ---------- picking the best of the recognizer's guesses ----------
+ * The recognizer offers several guesses for what was said. The one that
+ * names the most known species and places (the active species list and the
+ * saved places) wins — "שלדג" over "שלד ג", "עמק החולה" over "עמק הכולה". */
+let vocabulary: string[] = [];
+async function loadVocabulary(): Promise<void> {
+  try {
+    const [species, places] = await Promise.all([listRegionSpecies(), listLocationRows()]);
+    vocabulary = [...species, ...places.map((p) => p.name)].filter((w) => w.length > 1);
+  } catch { /* keep the last list */ }
+}
+const norm = (s: string): string => s.toLowerCase().replace(/[\u0591-\u05C7]/g, '').replace(/[-־"'״׳]/g, ' ').replace(/\s+/g, ' ').trim();
+function score(text: string): number {
+  const t = ` ${norm(text)} `;
+  let n = 0;
+  for (const w of vocabulary) {
+    const v = norm(w);
+    if (v && t.includes(` ${v} `)) n += 2 + v.split(' ').length; // whole names, longer names count more
+    else if (v.length > 3 && t.includes(v)) n += 1;
+  }
+  return n;
+}
+/** The guess that names the most known species and places (ties: the recognizer's own first choice). */
+export function bestGuess(guesses: string[]): string {
+  const list = guesses.map((g) => g.trim()).filter(Boolean);
+  if (list.length <= 1 || !vocabulary.length) return list[0] ?? '';
+  let best = list[0]!, top = score(best);
+  for (const g of list.slice(1)) { const s = score(g); if (s > top) { best = g; top = s; } }
+  return best;
+}
+
+/* ---------- the red countdown bar ---------- */
+let barEl: HTMLElement | null = null;
+let barTimer: ReturnType<typeof setTimeout> | null = null;
+function showRecordBar(): void {
+  hideRecordBar();
+  const el = document.createElement('div');
+  el.className = 'rec-bar';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="rec-bar-track"><div class="rec-bar-fill"></div></div><span class="rec-bar-label">מקליט · <b>${RECORD_MS / 1000}</b> שניות</span>`;
+  document.body.appendChild(el);
+  const fill = el.querySelector<HTMLElement>('.rec-bar-fill')!;
+  const secs = el.querySelector<HTMLElement>('.rec-bar-label b')!;
+  const t0 = performance.now();
+  // the bar empties over the recording; the seconds count down
+  const tick = (): void => {
+    if (barEl !== el) return;
+    const left = Math.max(0, RECORD_MS - (performance.now() - t0));
+    secs.textContent = (left / 1000).toFixed(1);
+    fill.style.transform = `scaleX(${left / RECORD_MS})`;
+    if (left > 0) requestAnimationFrame(tick);
+  };
+  barEl = el;
+  requestAnimationFrame(tick);
+  barTimer = setTimeout(() => stopDictation(), RECORD_MS);
+}
+function hideRecordBar(): void {
+  if (barTimer) { clearTimeout(barTimer); barTimer = null; }
+  barEl?.remove();
+  barEl = null;
+}
 
 interface SpeechRecognitionResultLike {
   0: { transcript: string };
@@ -71,8 +138,9 @@ let inAppBroken = false;
 const VoicePopup = registerPlugin<{ listen(o: { language: string; prompt?: string }): Promise<{ text: string; canceled?: boolean }> }>('VoicePopup');
 
 async function listenOnce(): Promise<string> {
-  const r = await NativeSpeech.start({ language: 'he-IL', maxResults: 1, partialResults: false, popup: false });
-  return (r.matches?.[0] || '').trim();
+  // several guesses — the best one is picked by the known names in it
+  const r = await NativeSpeech.start({ language: 'he-IL', maxResults: 5, partialResults: false, popup: false });
+  return bestGuess(r.matches ?? []);
 }
 
 /** Errors that are about the moment (silence, no permission, no network) — not a broken recognizer. */
@@ -87,20 +155,23 @@ async function startNative(handlers: DictationHandlers, continuous: boolean, pro
       let perm = await NativeSpeech.checkPermissions();
       if (perm.speechRecognition !== 'granted') perm = await NativeSpeech.requestPermissions();
       if (perm.speechRecognition !== 'granted') throw new Error('Missing permission');
+      // The recognizer stops by itself at a pause — keep listening until
+      // the 4 seconds are up, so a pause mid-sentence doesn't cut it short.
       let heardSomething = false;
-      do {
+      while (!session.stopped) {
         handlers.onInterim('');
         let text = '';
         try {
           text = await listenOnce();
         } catch (err) {
           const msg = (err as Error).message || '';
-          // Silence in the middle of a continuous dictation just ends it.
-          if (continuous && heardSomething && /No match|No speech input|understand/.test(msg)) break;
+          if (session.stopped) break;
+          if (/No match|No speech input|understand/.test(msg)) { await new Promise((r) => setTimeout(r, 120)); continue; }
           throw err;
         }
         if (text) { heardSomething = true; handlers.onFinal(text); }
-      } while (continuous && !session.stopped);
+      }
+      if (!heardSomething) handlers.onError('לא זוהה דיבור — נסו שוב');
       end();
       return;
     } catch (err) {
@@ -145,14 +216,28 @@ export interface DictationHandlers {
  * species/location/notes in one go rather than a single short phrase. */
 export function startDictation(handlers: DictationHandlers, options: { continuous?: boolean; prompt?: string } = {}): void {
   if (active || nativeSession) return;
+  void loadVocabulary();
+  // every recording runs exactly RECORD_MS, shown by the red bar, then stops by itself
+  showRecordBar();
+  const done = handlers.onEnd;
+  const final = handlers.onFinal;
+  const continuous = options.continuous ?? false;
+  // a single-phrase caller gets everything said in the 4 seconds as one phrase
+  const parts: string[] = [];
+  handlers = {
+    ...handlers,
+    onFinal: (t) => { if (continuous) final(t); else parts.push(t); },
+    onEnd: () => { hideRecordBar(); if (!continuous && parts.length) final(parts.join(' ')); done(); },
+  };
   if (isNativeApp()) { void startNative(handlers, options.continuous ?? false, options.prompt); return; }
   const Ctor = getCtor();
-  if (!Ctor) { handlers.onError('דפדפן זה אינו תומך בהכתבה קולית'); return; }
+  if (!Ctor) { handlers.onError('דפדפן זה אינו תומך בהכתבה קולית'); handlers.onEnd(); return; }
 
   const rec = new Ctor();
   rec.lang = 'he-IL';
-  rec.continuous = options.continuous ?? false;
+  rec.continuous = true; // the 4-second bar ends it, not a pause
   rec.interimResults = true;
+  (rec as unknown as { maxAlternatives: number }).maxAlternatives = 5;
 
   // Some Chrome/Android builds re-fire the exact same finalized segment a
   // second time (same text, same isFinal) instead of moving on to the next
@@ -167,7 +252,10 @@ export function startDictation(handlers: DictationHandlers, options: { continuou
     let interimText = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i]!;
-      if (r.isFinal) finalText += r[0].transcript;
+      if (r.isFinal) {
+        const alts = Array.from({ length: (r as unknown as { length: number }).length || 1 }, (_, k) => (r as unknown as Record<number, { transcript: string }>)[k]?.transcript ?? '');
+        finalText += bestGuess(alts) || r[0].transcript;
+      }
       else interimText += r[0].transcript;
     }
     const trimmedFinal = finalText.trim();

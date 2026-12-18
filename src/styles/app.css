@@ -2753,3 +2753,18 @@ table.eq-table { min-width: 980px; }
 }
 .qv-pulse .icon { width: 22px; height: 22px; }
 @media (prefers-reduced-motion: reduce) { .qv-pulse { animation: none; } }
+
+/* the 4-second recording: a red bar that empties, with the seconds left (lib/voice-dictation.ts) */
+.rec-bar {
+  position: fixed; z-index: 3100; left: 12px; right: 12px;
+  top: calc(var(--topbar-h) + var(--safe-top) + 8px);
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--card); border: 1px solid color-mix(in srgb, #e03131 45%, var(--line));
+  border-radius: 999px; box-shadow: var(--shadow-lg);
+}
+.rec-bar-track { flex: 1; height: 8px; border-radius: 999px; background: color-mix(in srgb, #e03131 18%, transparent); overflow: hidden; }
+.rec-bar-fill { height: 100%; width: 100%; background: #e03131; border-radius: inherit; transform-origin: right; transform: scaleX(1); }
+.rec-bar-label { flex: none; font-size: .85rem; font-weight: 600; color: #e03131; }
+.rec-bar-label b { display: inline-block; min-width: 2.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.rec-bar::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #e03131; animation: va-pulse 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .rec-bar::before { animation: none; } }
