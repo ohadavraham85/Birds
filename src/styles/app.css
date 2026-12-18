@@ -2900,3 +2900,6 @@ table.eq-table { min-width: 980px; }
   .topbar-actions { gap: 2px; }
   .topbar-actions .topbar-btn { width: 38px; min-width: 38px; }
 }
+
+/* abundance / pack tags: as wide as their word, not stretched to the species name */
+.sp-abund, .sp-packbadge { align-self: flex-start; width: max-content; max-width: 100%; flex: none; }

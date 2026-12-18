@@ -20,7 +20,7 @@ import { toolsToggleHtml, wireToolsToggle, markToolsFiltered } from '../lib/view
 import { openSpeciesDetailsEditor } from '../lib/species-details-editor';
 import { generalGroupOf, generalGroupRank } from '../data/species-groups';
 import { navigate } from '../main';
-import { listRegionSpeciesRows, activeRegion, isTanzaniaEnabled, setActiveRegion, packSpecies, packBadges, speciesTitle, speciesSearchText, packAbundance, ABUNDANCE_ORDER, ABUNDANCE_LABELS, TZ_NORTHERN_COUNT, type TzScope } from '../lib/regions';
+import { listRegionSpeciesRows, activeRegion, isTanzaniaEnabled, setActiveRegion, packSpecies, packBadges, speciesTitle, speciesSearchText, packAbundance, israelAbundance, ABUNDANCE_ORDER, type Abundance, ABUNDANCE_LABELS, TZ_NORTHERN_COUNT, type TzScope } from '../lib/regions';
 import type { ViewParams } from './view';
 import type { SpeciesDetail, ObservationImage, SpeciesTag } from '../types';
 import { SPECIES_TAG_LABELS } from '../types';
@@ -69,6 +69,13 @@ let sortDir: SortDir = 'asc';
 let selectedTags = new Set<string>();
 /** In the Tanzania list: just the northern circuit's common species, or the whole country. */
 let tzScope: TzScope = 'north';
+/** Show only species of one abundance level ('' = all). */
+let abundFilter: Abundance | '' = '';
+
+/** A species' abundance in the active list: Tanzania (by the current scope) or Israel. */
+function abundanceOf(n: string): { level: Abundance; label: string; records: number; estimated?: boolean } | null {
+  return activeRegion() === 'tz' ? packAbundance(n, tzScope) : israelAbundance(detailsFor(n).sci);
+}
 let displayMode: ViewDisplayMode = 'list';
 let openKey: string | null = null;
 let collapsedGroups = new Set<string>();
@@ -110,13 +117,17 @@ export function init(el: HTMLElement): void {
       <select id="sp-group" class="filter-sel view-tool">
         <option value="alpha">רשימה מלאה (ללא קיבוץ)</option>
         <option value="general">קיבוץ כללי</option>
-        <option value="abundance" id="sp-opt-abundance">לפי שכיחות (טנזניה)</option>
+        <option value="abundance">לפי שכיחות</option>
         <option value="family">קיבוץ לפי משפחה</option>
         <option value="seen">נצפה / לא נצפה</option>
         <option value="details">עם פרטים / ללא פרטים</option>
         <option value="tag">קיבוץ לפי תגית</option>
         <option value="recent">לפי תצפית אחרונה</option>
         <option value="count">לפי מספר צפיות</option>
+      </select>
+      <select id="sp-abund" class="filter-sel view-tool" aria-label="סינון לפי שכיחות">
+        <option value="">כל רמות השכיחות</option>
+        ${ABUNDANCE_ORDER.map((a) => `<option value="${a}">${ABUNDANCE_LABELS[a]}</option>`).join('')}
       </select>
       <button type="button" class="btn btn-icon sp-filter-btn view-tool" id="sp-filter-btn" title="סינון לפי תגית" aria-label="סינון לפי תגית">
         ${icon('filter')}<span class="filter-badge" id="sp-filter-badge" hidden></span>
@@ -142,6 +153,8 @@ export function init(el: HTMLElement): void {
   input(container, '#sp-q').addEventListener('input', (e) => { query = (e.target as HTMLInputElement).value; render(); });
   select(container, '#sp-group').value = sortMode;
   select(container, '#sp-group').addEventListener('change', (e) => { sortMode = (e.target as HTMLSelectElement).value as SortMode; render(); });
+  select(container, '#sp-abund').value = abundFilter;
+  select(container, '#sp-abund').addEventListener('change', (e) => { abundFilter = (e.target as HTMLSelectElement).value as Abundance | ''; render(); });
   qs(container, '#sp-filter-btn').addEventListener('click', openFilterModal);
   wireToolsToggle(container, 'sp-tools-btn');
   qs(container, '#sp-preset-clear').addEventListener('click', () => { presetFilter = null; render(); });
@@ -252,6 +265,7 @@ function matches(name: string): boolean {
     const d = detailsFor(name);
     if (!`${speciesSearchText(name, d.en, d.sci)} ${d.he} ${d.family}`.toLowerCase().includes(q)) return false;
   }
+  if (abundFilter && abundanceOf(name)?.level !== abundFilter) return false;
   if (selectedTags.size) {
     const tags = tagsByName[name] ?? new Set(['(ללא תגית)']);
     if (![...tags].some((t) => selectedTags.has(t))) return false;
@@ -269,7 +283,7 @@ function sortAlpha(list: string[]): string[] {
 const GROUPED_MODES: readonly SortMode[] = ['general', 'abundance', 'family', 'seen', 'tag', 'details'];
 
 function groupKeysOf(n: string): string[] {
-  return sortMode === 'abundance' ? [packAbundance(n, tzScope)?.label ?? 'אין נתוני שכיחות']
+  return sortMode === 'abundance' ? [abundanceOf(n)?.label ?? 'אין נתוני שכיחות']
     : sortMode === 'general' ? [generalGroupOf(detailsFor(n).family)]
     : sortMode === 'family' ? [detailsFor(n).family || '(ללא משפחה)']
     : sortMode === 'seen' ? [counts[n] ? 'נצפה' : 'לא נצפה']
@@ -347,15 +361,11 @@ function render(): void {
     : sortDir === 'asc' ? 'מוצג: סדר רגיל' : 'מוצג: סדר הפוך';
 
   renderRegionBar();
-  // the abundance grouping is about the Tanzania list only
-  const abundOpt = container.querySelector<HTMLOptionElement>('#sp-opt-abundance');
-  if (abundOpt) abundOpt.hidden = activeRegion() !== 'tz';
-  if (sortMode === 'abundance' && activeRegion() !== 'tz') { sortMode = 'general'; select(container, '#sp-group').value = 'general'; }
   const list = names.filter(matches);
   const withDetails = names.filter((n) => detailsFor(n).en).length;
   qs(container, '#sp-summary').textContent = activeRegion() === 'tz'
     ? `טנזניה · ${names.length.toLocaleString('he-IL')} מינים` + (list.length !== names.length ? ` · מוצגים ${list.length.toLocaleString('he-IL')}` : '')
-    : `${names.length} מינים ברשימה · ${withDetails} עם פרטים מלאים` + (query || filterCount || presetFilter ? ` · ${list.length} תואמים לסינון` : '');
+    : `${names.length} מינים ברשימה · ${withDetails} עם פרטים מלאים` + (query || filterCount || presetFilter || abundFilter ? ` · ${list.length} תואמים לסינון` : '');
   qs(container, '#sp-preset').hidden = !presetFilter;
   qs(container, '#sp-preset-label').textContent = presetFilter?.label ?? '';
   const searchInput = input(container, '#sp-q');
@@ -616,14 +626,23 @@ function detailsHtml(name: string): string {
 
 /** Abundance (by the current scope) and endemic / introduced marks of a Tanzania-pack species. */
 function packBadgesHtml(name: string): string {
-  if (activeRegion() !== 'tz') return '';
-  const a = packAbundance(name, tzScope);
-  const abund = a ? `<span class="sp-abund sp-abund-${a.level}" title="${a.records.toLocaleString('he-IL')} דיווחים ב-eBird${tzScope === 'north' ? ' במעגל הצפוני' : ' בטנזניה'}">${escapeHtml(a.label)}</span>` : '';
+  const tz = activeRegion() === 'tz';
+  const a = abundanceOf(name);
+  const where = tz ? (tzScope === 'north' ? ' במעגל הצפוני' : ' בטנזניה') : ' בישראל';
+  const title = a?.estimated ? 'אין למין נתונים ב-eBird (מין רגיש או מזדמן) — הערכה לפי מאגרים אחרים' : `${a?.records.toLocaleString('he-IL')} דיווחים ב-eBird${where}`;
+  const abund = a ? `<span class="sp-abund sp-abund-${a.level}" title="${title}">${escapeHtml(a.label)}</span>` : '';
+  if (!tz) return abund;
   return abund + packBadges(name).map((b) => `<span class="sp-packbadge">${escapeHtml(b)}</span>`).join('');
 }
 
 /** "שכיחות" line in an open card: both scopes, with the record counts behind them. */
 function abundanceDetailsHtml(name: string): string {
+  if (activeRegion() !== 'tz') {
+    const a = israelAbundance(detailsFor(name).sci);
+    if (!a) return '';
+    return `<div><b>שכיחות בישראל:</b> ${escapeHtml(a.label)}${a.estimated ? '' : ` (${a.records.toLocaleString('he-IL')} דיווחים)`}
+      <div class="hint">${a.estimated ? 'אין למין נתונים ב-eBird (מין רגיש ש-eBird מסתיר, או מזדמן) — הערכה גסה לפי מאגרים אחרים' : 'לפי מספר הדיווחים ב-eBird בישראל מאז 2000'}</div></div>`;
+  }
   const north = packAbundance(name, 'north');
   const all = packAbundance(name, 'all');
   if (!north || !all) return '';

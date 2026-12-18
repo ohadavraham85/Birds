@@ -16,6 +16,7 @@
  * was active). */
 
 import { TZ_SPECIES, TZ_FAMILIES } from '../data/packs/tanzania';
+import { IL_EBIRD, IL_OTHER } from '../data/packs/israel-abundance';
 import { SPECIES_DETAILS } from '../data/species-data';
 import { getSetting, setSetting, listSpeciesRows, listSpeciesRowsWithDeleted, setSpeciesRowRegionResolver, listTagRows, addTag } from '../db/repository';
 import { isInIsrael } from './israel';
@@ -275,6 +276,26 @@ export function packAbundance(name: string, scope: TzScope): { level: Abundance;
     : p.accidental && records < r ? 'vagrant'
     : records >= vc ? 'vcommon' : records >= c ? 'common' : records >= u ? 'uncommon' : records >= r ? 'rare' : 'vrare';
   return { level, label: ABUNDANCE_LABELS[level], records };
+}
+
+/** Record-count cut-offs in Israel — about three times Tanzania's eBird data. */
+const IL_CUTOFFS = [15000, 3000, 450, 30] as const;
+
+/** An Israeli-list species' abundance, by its scientific name, from its eBird
+ * record count. Species eBird hides or barely has get a rough estimate from
+ * other sources, capped at "rare". */
+export function israelAbundance(sci: string | undefined): { level: Abundance; label: string; records: number; estimated: boolean } | null {
+  if (!sci) return null;
+  const eb = IL_EBIRD[sci];
+  const other = IL_OTHER[sci];
+  if (eb === undefined && other === undefined) return null;
+  const estimated = eb === undefined;
+  const records = eb ?? other;
+  const [vc, c, u, r] = IL_CUTOFFS;
+  const level: Abundance = estimated
+    ? (records >= r ? 'rare' : records > 0 ? 'vrare' : 'vagrant')
+    : records >= vc ? 'vcommon' : records >= c ? 'common' : records >= u ? 'uncommon' : records >= r ? 'rare' : records > 5 ? 'vrare' : 'vagrant';
+  return { level, label: ABUNDANCE_LABELS[level], records, estimated };
 }
 
 /** Short marks shown next to a pack species (endemic, rare...). */
