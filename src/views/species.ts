@@ -21,7 +21,7 @@ import { openSpeciesDetailsEditor } from '../lib/species-details-editor';
 import { generalGroupOf, generalGroupRank } from '../data/species-groups';
 import { navigate } from '../main';
 import { listRegionSpeciesRows, activeRegion, isTanzaniaEnabled, setActiveRegion, packSpecies, packBadges, speciesTitle, speciesSearchText, packAbundance, israelAbundance, israelSeasons, SEASON_LABELS, SEASON_ORDER, type Season, ABUNDANCE_ORDER, type Abundance, ABUNDANCE_LABELS, TZ_NORTHERN_COUNT, type TzScope } from '../lib/regions';
-import { guideLine, guideFacts, guideInferred, sizeClassOf, habitatOf, SIZE_CLASSES } from '../lib/field-guide';
+import { guideLine, guideFacts, guideInferred, wikiFacts, sizeClassOf, habitatOf, SIZE_CLASSES } from '../lib/field-guide';
 import type { ViewParams } from './view';
 import type { SpeciesDetail, ObservationImage, SpeciesTag } from '../types';
 import { SPECIES_TAG_LABELS } from '../types';
@@ -673,12 +673,21 @@ function fieldGuideHtml(name: string): string {
   if (activeRegion() === 'tz') return '';
   const sci = detailsFor(name).sci;
   const facts = guideFacts(sci, name);
-  if (!facts.length) return '';
+  const w = wikiFacts(sci);
+  if (!facts.length && !w) return '';
+  const rows = (list: [string, string][]): string => list.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('');
+  const wikiRows: [string, string][] = [];
+  if (w?.length) wikiRows.push(['אורך גוף', w.length]);
+  if (w?.span) wikiRows.push(['מוטת כנף', w.span]);
+  const sexLabel = (s: string): string => (s === 'זכר' ? ' (זכר)' : s === 'נקבה' ? ' (נקבה)' : '');
+  const marks = w?.marks.length ? `<div class="sp-guide-sub">סימני צבע</div>
+    <dl class="sp-guide-grid">${rows(w.marks.map((m) => [m.part + sexLabel(m.sex), m.color] as [string, string]))}</dl>` : '';
   return `<div class="sp-guide">
     <div class="sp-guide-title">${icon('feather')} מגדיר</div>
-    <dl class="sp-guide-grid">${facts.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>
-    <div class="hint">מקור: AVONET (Tobias ועמיתים, 2022) — מדידות של פרטים במוזיאונים ובשטח; ממוצעים לזכרים ונקבות יחד.
-      ${guideInferred(sci) ? 'למין הזה לא היו מדידות, והן הוסקו ממין קרוב. ' : ''}מוטת כנף וצבעי נוצה אינם חלק מהמאגר.</div>
+    <dl class="sp-guide-grid">${rows(wikiRows)}${rows(facts)}</dl>
+    ${marks}
+    <div class="hint">משקל ומידות: AVONET (Tobias ועמיתים, 2022) — מדידות של פרטים במוזיאונים ובשטח, ממוצע לזכרים ונקבות יחד.${guideInferred(sci) ? ' למין הזה לא היו מדידות, והן הוסקו ממין קרוב.' : ''}
+      ${w ? `אורך גוף, מוטת כנף וסימני צבע: <a href="${w.url}" target="_blank" rel="noopener" dir="ltr">Wikipedia · ${escapeHtml(w.title)}</a> — חולצו אוטומטית מהערך, ולכן כדאי לבדוק שם.` : ''}</div>
   </div>`;
 }
 

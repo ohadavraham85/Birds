@@ -1,6 +1,7 @@
 /* lib/field-guide.ts — "מגדיר": measured traits of Israeli-list species
  * from AVONET (Tobias et al. 2022), turned into Hebrew field-guide facts. */
 import { IL_TRAITS, type Traits } from '../data/packs/israel-traits';
+import { IL_WIKI } from '../data/packs/israel-wiki';
 
 const HABITAT: Record<string, string> = {
   Forest: 'יער', Woodland: 'חורש ויער פתוח', Shrubland: 'שיחייה', Grassland: 'שטחים פתוחים ועשבוניים',
@@ -98,6 +99,18 @@ export function guideFacts(sci: string | undefined, selfName?: string): [string,
   if (LIFESTYLE[lifestyle]) rows.push(['אורח חיים', LIFESTYLE[lifestyle]]);
   if (MIGRATION[migration]) rows.push(['נדידה (בכל תחום התפוצה)', MIGRATION[migration]]);
   return rows;
+}
+
+/** Wingspan, length and plumage marks from the species' English Wikipedia article. */
+export function wikiFacts(sci: string | undefined): { title: string; url: string; span: string; length: string; marks: { sex: string; part: string; color: string }[] } | null {
+  const w = sci ? IL_WIKI[sci] : undefined;
+  if (!w) return null;
+  const [title, span, length, marks] = w;
+  return {
+    title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`,
+    span: span ? `${span} ס״מ` : '', length: length ? `${length} ס״מ` : '',
+    marks: marks ? marks.split(';').map((m) => { const [sex, rest] = m.split(':'); const [part, color] = rest.split('='); return { sex, part, color }; }) : [],
+  };
 }
 
 export function guideInferred(sci: string | undefined): boolean {

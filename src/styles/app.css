@@ -2928,3 +2928,4 @@ table.eq-table { min-width: 980px; }
 .sp-guide-grid dt { color: var(--ink-soft); }
 .sp-guide-grid dd { margin: 0; font-weight: 600; }
 .sp-guide .hint { margin-top: 6px; }
+.sp-guide-sub { font-weight: 700; font-size: .86rem; margin: 8px 0 3px; }
