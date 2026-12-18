@@ -108,13 +108,13 @@ export function init(el: HTMLElement): void {
       <input type="search" id="sp-q" class="filter-search" placeholder="חיפוש מין (עברית / אנגלית / מדעי / משפחה)...">
       ${toolsToggleHtml('sp-tools-btn')}
       <select id="sp-group" class="filter-sel view-tool">
+        <option value="alpha">רשימה מלאה (ללא קיבוץ)</option>
         <option value="general">קיבוץ כללי</option>
         <option value="abundance" id="sp-opt-abundance">לפי שכיחות (טנזניה)</option>
         <option value="family">קיבוץ לפי משפחה</option>
         <option value="seen">נצפה / לא נצפה</option>
         <option value="details">עם פרטים / ללא פרטים</option>
         <option value="tag">קיבוץ לפי תגית</option>
-        <option value="alpha">לפי א״ב</option>
         <option value="recent">לפי תצפית אחרונה</option>
         <option value="count">לפי מספר צפיות</option>
       </select>
@@ -140,6 +140,7 @@ export function init(el: HTMLElement): void {
   `;
   wireViewModeToggle(container, 'sp-view-mode', (mode) => { displayMode = mode; render(); });
   input(container, '#sp-q').addEventListener('input', (e) => { query = (e.target as HTMLInputElement).value; render(); });
+  select(container, '#sp-group').value = sortMode;
   select(container, '#sp-group').addEventListener('change', (e) => { sortMode = (e.target as HTMLSelectElement).value as SortMode; render(); });
   qs(container, '#sp-filter-btn').addEventListener('click', openFilterModal);
   wireToolsToggle(container, 'sp-tools-btn');

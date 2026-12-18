@@ -1064,7 +1064,7 @@ table.obs-table-compact { font-size: .8rem; min-width: 640px; }
 .select-item.select-item-checked .obs-card { outline: 2px solid var(--accent-700); }
 
 .obs-tile-grid { display: grid; gap: 10px; margin-bottom: 4px; }
-.obs-tile-grid-square { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.obs-tile-grid-square { grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 128px), 1fr)); }
 .obs-tile-grid-rect { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 
 .obs-tile {
@@ -2515,7 +2515,7 @@ table.eq-table { min-width: 980px; }
   .sp-card .sp-row { padding: 8px 12px; }
   .sp-group { margin-bottom: 6px; }
   .sp-group-head { padding: 6px 10px; margin-bottom: 4px; }
-  .obs-tile-grid-square { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .obs-tile-grid-square { grid-template-columns: repeat(auto-fill, minmax(calc(var(--tile-min, 128px) * .8), 1fr)); gap: 8px; }
   /* A species tile with no photo yet: a short strip instead of a full square of logo. */
   .sp-tile-head:has(.obs-tile-fallback-icon) { aspect-ratio: auto; }
   .sp-tile-head:has(.obs-tile-fallback-icon) .obs-tile-media { flex: none; height: 52px; }
@@ -2864,3 +2864,14 @@ table.eq-table { min-width: 980px; }
   .brand-name { font-size: 1.12rem; }
 }
 @media (max-width: 360px) { .brand-full { display: none; } }
+
+/* "how to browse" slider: list → rectangular tiles → small / medium / large squares */
+.view-mode-slider {
+  display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 44px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+}
+.view-mode-slider input[type="range"] { width: 150px; accent-color: var(--highlight, var(--accent-700)); cursor: pointer; }
+.vms-ico { display: inline-flex; color: var(--ink-soft); }
+.vms-ico .icon { width: 18px; height: 18px; }
+.vms-label { min-width: 7.5em; font-size: .82rem; font-weight: 600; color: var(--accent-900); white-space: nowrap; }
+@media (max-width: 600px) { .view-mode-slider input[type="range"] { width: 110px; } .vms-label { min-width: 6.5em; } }
