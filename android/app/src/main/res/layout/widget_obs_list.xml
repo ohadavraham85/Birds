@@ -21,7 +21,7 @@
         <FrameLayout
             android:id="@+id/w_head"
             android:layout_width="match_parent"
-            android:layout_height="46dp">
+            android:layout_height="64dp">
 
             <ImageView
                 android:id="@+id/w_head_bg"
@@ -35,35 +35,81 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingStart="14dp"
-                android:paddingEnd="8dp">
+                android:paddingEnd="10dp">
 
-                <TextView
-                    android:id="@+id/w_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="@string/widget_last_label"
-                    android:textColor="#FFFFFF"
-                    android:textDirection="rtl"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/w_count"
+                <!-- title, and under it how many are listed -->
+                <LinearLayout
+                    android:id="@+id/w_title_box"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="#E6FFFFFF"
-                    android:textSize="12sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/w_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/widget_last_label"
+                        android:textColor="#FFFFFF"
+                        android:textDirection="rtl"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/w_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="#E6FFFFFF"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- voice assistant: opens it listening, like the voice widget -->
+                <FrameLayout
+                    android:id="@+id/w_voice"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="6dp">
+
+                    <ImageView
+                        android:id="@+id/w_voice_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/widget_btn" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="12dp">
+
+                        <ImageView
+                            android:id="@+id/w_voice_icon"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_marginEnd="4dp"
+                            android:src="@drawable/ic_widget_mic" />
+
+                        <TextView
+                            android:id="@+id/w_voice_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="עוזר קולי"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/w_add"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp">
+                    android:layout_height="38dp">
 
                     <ImageView
                         android:id="@+id/w_add_bg"

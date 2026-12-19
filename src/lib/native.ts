@@ -30,7 +30,7 @@ export const AppUpdate = registerPlugin<{
  * Raise both together whenever native code, the manifest, a plugin or a
  * permission changes — CI publishes it in ota.json, and an app with a lower
  * level is asked for the full APK instead of updating in place. */
-export const REQUIRED_NATIVE_API = 2;
+export const REQUIRED_NATIVE_API = 3;
 
 /** The newest published APK's version ('' when unknown / offline). */
 export async function latestApkVersion(): Promise<string> {
