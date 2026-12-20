@@ -147,6 +147,11 @@ abstract class BaseWidget extends AppWidgetProvider {
 
     /** A tap that opens the app on birds://<target>. */
     static PendingIntent link(Context c, String target) {
+        // the voice buttons open the floating assistant over the home screen
+        if ("voice".equals(target)) {
+            return PendingIntent.getActivity(c, target.hashCode(), io.github.ohadavraham85.birds.VoiceFloatActivity.intent(c),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        }
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("birds://" + target));
         intent.setPackage(c.getPackageName());
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

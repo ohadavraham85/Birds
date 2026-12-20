@@ -50,6 +50,19 @@
 
         </activity>
 
+        <!-- The voice assistant as a floating window over the home screen
+             (widgets' and notifications' voice buttons) — its own task, so it
+             doesn't bring the whole app up. -->
+        <activity
+            android:name=".VoiceFloatActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.github.ohadavraham85.birds.voice"
+            android:theme="@style/AppTheme.VoiceFloat"
+            android:windowSoftInputMode="adjustPan" />
+
         <!-- Home-screen widgets (java/…/widgets); the app feeds them through
              the BirdsWidgets plugin, see src/lib/widgets.ts. -->
         <receiver

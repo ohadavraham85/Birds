@@ -49,6 +49,11 @@ final class LiveNotification {
     }
 
     static PendingIntent link(Context c, int code, String url) {
+        // "הוספה בקול" opens the floating assistant, not the whole app
+        if ("birds://voice".equals(url)) {
+            return PendingIntent.getActivity(c, code, io.github.ohadavraham85.birds.VoiceFloatActivity.intent(c),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        }
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
         i.setPackage(c.getPackageName());
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

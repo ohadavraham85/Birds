@@ -6,6 +6,7 @@
 import owlSvg from '../../public/brand/obj-owl.svg?raw';
 
 const PATHS = {
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
   feather: '<path d="M20.2 3.8a6 6 0 0 0-8.5 0L5.6 9.9A2 2 0 0 0 5 11.3V19h7.7a2 2 0 0 0 1.4-.6l6.1-6.1a6 6 0 0 0 0-8.5Z"/><path d="M16 8 3 21M17.5 15H9"/>',

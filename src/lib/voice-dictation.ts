@@ -135,7 +135,15 @@ const NATIVE_ERRORS: Record<string, string> = {
 let inAppBroken = false;
 
 /** android/…/VoicePopupPlugin.java */
-const VoicePopup = registerPlugin<{ listen(o: { language: string; prompt?: string }): Promise<{ text: string; canceled?: boolean }> }>('VoicePopup');
+export const VoicePopup = registerPlugin<{
+  listen(o: { language: string; prompt?: string }): Promise<{ text: string; canceled?: boolean }>;
+  /** The floating voice window (VoiceFloatActivity) — see lib/voice-float.ts. */
+  floatInfo(): Promise<{ floating: boolean }>;
+  floatResize(o: { height: number }): Promise<void>;
+  floatMove(o: { dy: number }): Promise<void>;
+  floatClose(): Promise<void>;
+  floatOpenApp(o: { link: string }): Promise<void>;
+}>('VoicePopup');
 
 async function listenOnce(): Promise<string> {
   // several guesses — the best one is picked by the known names in it

@@ -3,6 +3,7 @@ package io.github.ohadavraham85.birds;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.speech.RecognizerIntent;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
@@ -33,6 +34,53 @@ public class VoicePopupPlugin extends Plugin {
         } catch (ActivityNotFoundException e) {
             call.reject("no voice window", "NO_ACTIVITY");
         }
+    }
+
+    /** Is this page the floating voice window (VoiceFloatActivity)? */
+    @PluginMethod
+    public void floatInfo(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("floating", getActivity() instanceof VoiceFloatActivity);
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void floatResize(PluginCall call) {
+        int h = call.getInt("height", 330);
+        if (getActivity() instanceof VoiceFloatActivity) {
+            VoiceFloatActivity a = (VoiceFloatActivity) getActivity();
+            a.runOnUiThread(() -> a.setContentHeight(h));
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void floatMove(PluginCall call) {
+        int dy = call.getInt("dy", 0);
+        if (getActivity() instanceof VoiceFloatActivity) {
+            VoiceFloatActivity a = (VoiceFloatActivity) getActivity();
+            a.runOnUiThread(() -> a.moveBy(dy));
+        }
+        call.resolve();
+    }
+
+    /** Hides the floating window (kept alive, so it opens again instantly). */
+    @PluginMethod
+    public void floatClose(PluginCall call) {
+        call.resolve();
+        getActivity().runOnUiThread(() -> getActivity().moveTaskToBack(true));
+    }
+
+    /** Opens the full app at a birds:// link and hides the floating window. */
+    @PluginMethod
+    public void floatOpenApp(PluginCall call) {
+        String link = call.getString("link", "birds://home");
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+        i.setClass(getContext(), MainActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+        getActivity().runOnUiThread(() -> getActivity().moveTaskToBack(true));
     }
 
     @ActivityCallback

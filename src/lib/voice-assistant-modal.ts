@@ -140,13 +140,18 @@ function showVoiceAssistant(listen: boolean): void {
     textEl.value = '';
     addBubble(text, 'user');
     setBusy(true);
+    let opened = false;
     try {
-      applyResult(await runCommand(text));
+      const r = await runCommand(text);
+      opened = !!r.opened;
+      applyResult(r);
     } catch (err) {
       addBubble((err as Error).message || 'משהו השתבש.', 'error');
     } finally {
       setBusy(false);
     }
+    // just opened — listen straight away for what was seen
+    if (opened && micBtn && !isDictating()) setTimeout(() => micBtn.click(), 700);
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); void send(textEl.value); });
@@ -223,7 +228,7 @@ const hms = (ms: number): string => {
   return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
-function obsTimersHtml(o: Observation): string {
+export function obsTimersHtml(o: Observation): string {
   const start = new Date(o.startTime || o.dateTime).getTime();
   const at = closeAtOf(o);
   ensureTimerTicks();

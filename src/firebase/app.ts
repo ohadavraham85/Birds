@@ -6,7 +6,7 @@
  * "household code" the user enters in Settings (see firestore-sync.ts). */
 
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { initializeFirestore, persistentLocalCache, persistentSingleTabManager, type Firestore } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentSingleTabManager, memoryLocalCache, type Firestore } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import { getFunctions, type Functions } from 'firebase/functions';
 
@@ -29,6 +29,11 @@ function getApp(): FirebaseApp {
   return app;
 }
 
+/** The floating voice window runs beside the app: it can't share the app's
+ * single-tab offline cache, so it keeps Firestore's cache in memory. */
+let memoryOnly = false;
+export function useMemoryFirestoreCache(): void { memoryOnly = true; }
+
 export function firebaseDb(): Firestore {
   if (!db) {
     db = initializeFirestore(getApp(), {
@@ -41,7 +46,7 @@ export function firebaseDb(): Firestore {
       // Durable offline cache: writes made while offline (or mid-restart)
       // queue in IndexedDB and flush automatically once connectivity
       // returns, instead of only living in memory for the current tab.
-      localCache: persistentLocalCache({ tabManager: persistentSingleTabManager({}) }),
+      localCache: memoryOnly ? memoryLocalCache() : persistentLocalCache({ tabManager: persistentSingleTabManager({}) }),
     });
   }
   return db;

@@ -16,7 +16,8 @@
  * answer from just those rows. */
 
 import { listObservations, saveObservation, deleteObservation, listLocationRows } from '../db/repository';
-import { listRegionSpecies, activeRegion, ensureTanzaniaTags } from './regions';
+import { listRegionSpecies, activeRegion, ensureTanzaniaTags, israelAbundance } from './regions';
+import { SPECIES_DETAILS } from '../data/species-data';
 import { entriesOf } from './observation';
 import { parseObservationVoice } from './voice-parse';
 import { geminiJson, geminiText } from './gemini';
@@ -39,6 +40,17 @@ export interface AssistantResult {
   active: Observation | null;
   /** True when the command changed data that can be undone. */
   undoable: boolean;
+  /** True when this command opened a new observation. */
+  opened?: boolean;
+}
+
+/** Starts the new observation's route on the Android app. */
+async function startRouteFor(o: Observation): Promise<'on' | 'denied' | 'off'> {
+  const { isNativeApp } = await import('./native');
+  if (!isNativeApp()) return 'off';
+  const t = await import('./active-tracking');
+  if (!t.autoTrackEnabled()) return 'off';
+  try { return (await t.startObservationTracking(o)) ? 'on' : 'denied'; } catch { return 'denied'; }
 }
 
 const SCHEMA = {
@@ -172,11 +184,48 @@ function applyEntries(entries: SpeciesEntry[], changes: NonNullable<Interpretati
   return done;
 }
 
+function metersBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const r = Math.PI / 180;
+  const x = (b.lng - a.lng) * r * Math.cos(((a.lat + b.lat) / 2) * r);
+  const y = (b.lat - a.lat) * r;
+  return Math.sqrt(x * x + y * y) * 6371000;
+}
+
+/** A name for where the user stands now: a saved place within 1.5 km, a past
+ * observation's place within 1 km, or the locality from OpenStreetMap. */
+async function placeHere(gps: { lat: number; lng: number }, locations: LocationRow[]): Promise<string> {
+  let best: { name: string; d: number } | null = null;
+  for (const l of locations) {
+    if (l.lat == null || l.lng == null || !l.name) continue;
+    const d = metersBetween(gps, { lat: l.lat, lng: l.lng });
+    if (d <= 1500 && (!best || d < best.d)) best = { name: l.name, d };
+  }
+  if (best) return best.name;
+  for (const o of await listObservations()) {
+    if (o.deleted || o.lat == null || o.lng == null || !o.locationName) continue;
+    const d = metersBetween(gps, { lat: o.lat, lng: o.lng });
+    if (d <= 1000 && (!best || d < best.d)) best = { name: o.locationName, d };
+  }
+  if (best) return best.name;
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=he&lat=${gps.lat}&lon=${gps.lng}`, { signal: ctrl.signal });
+    clearTimeout(t);
+    const a = ((await res.json()) as { address?: Record<string, string> }).address ?? {};
+    const name = a.nature_reserve || a.park || a.village || a.hamlet || a.suburb || a.town || a.city || a.municipality || a.county || a.state;
+    if (name) return `ליד ${name}`;
+  } catch { /* offline, or the service didn't answer */ }
+  return `מיקום ${gps.lat.toFixed(4)}, ${gps.lng.toFixed(4)}`;
+}
+
 async function openObservation(locationName: string, locations: LocationRow[]): Promise<Observation> {
   const now = new Date().toISOString();
-  const gps = await currentPosition();
+  const gps = await currentPosition(10000);
   const saved = locations.find((l) => l.name === locationName && l.lat != null && l.lng != null);
   const point = gps ?? (saved ? { lat: saved.lat!, lng: saved.lng! } : null);
+  // "תפתח תצפית" with no place: name it after where the user stands
+  if (!locationName && gps) locationName = await placeHere(gps, locations);
   // in Tanzania a new observation is tagged "חו״ל" and "טנזניה"
   const tzTags = activeRegion() === 'tz' ? await ensureTanzaniaTags() : [];
   return {
@@ -308,7 +357,17 @@ function speciesIn(chunk: string, species: string[]): string | undefined {
     const parts = name.split(/[\s-]+/).map(stem).filter(Boolean);
     if (parts.length && parts.every((p) => words.has(p)) && (!best || name.length > best.length)) best = name;
   }
-  return best;
+  if (best) return best;
+  // just the first word ("נשר", "חסידות") — the species of that name most
+  // reported in Israel ("נשר מקראי", "חסידה לבנה")
+  let top: { name: string; n: number } | undefined;
+  for (const name of species) {
+    const first = stem(name.split(/[\s-]+/)[0] ?? '');
+    if (!first || first.length < 2 || !words.has(first)) continue;
+    const n = israelAbundance(SPECIES_DETAILS[name]?.sci)?.records ?? 0;
+    if (!top || n > top.n) top = { name, n };
+  }
+  return top?.name;
 }
 
 const NUMBER_START = '(?=\\d|אחד|אחת|שני|שתי|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)';
@@ -317,7 +376,20 @@ const NUMBER_START = '(?=\\d|אחד|אחת|שני|שתי|שלוש|ארבע|חמ�
 function birdsFrom(text: string, species: string[]): { species: string; quantity: number }[] {
   const out: { species: string; quantity: number }[] = [];
   // "…ושלושה …" starts the next bird; a plain "ו" may be part of a name
+  const chunks: string[] = [];
   for (const chunk of text.split(new RegExp(`,|\\s+וגם\\s+|\\s+גם\\s+|\\s+ו${NUMBER_START}`))) {
+    // "3 עגורים ונשר": a plain "ו" starts another bird when both sides name one
+    let rest = chunk;
+    let i = rest.indexOf(' ו');
+    while (i > 0) {
+      const left = rest.slice(0, i);
+      const right = rest.slice(i + 2);
+      if (speciesIn(left, species) && speciesIn(right, species)) { chunks.push(left); rest = right; i = rest.indexOf(' ו'); }
+      else i = rest.indexOf(' ו', i + 2);
+    }
+    chunks.push(rest);
+  }
+  for (const chunk of chunks) {
     const name = speciesIn(chunk, species);
     if (name && !out.some((o) => o.species === name)) out.push({ species: name, quantity: parseObservationVoice(chunk, [], []).quantity });
   }
@@ -327,12 +399,19 @@ function birdsFrom(text: string, species: string[]): { species: string; quantity
 function localInterpretation(text: string, species: string[], locations: string[], active: Observation | null): Interpretation | null {
   const t = text.trim().replace(/\s+/g, ' ');
   const open = t.match(OPEN_RE);
-  if (open) return { action: 'open', locationName: placeFrom(open[1] || '', locations), entries: [], reply: '' };
+  if (open) {
+    // "תפתח תצפית בנחל תבור עם 2 נשרים": the birds after the place go in too
+    const rest = open[1] || '';
+    const birds = birdsFrom(rest, species);
+    const placePart = birds.length ? rest.split(/\s+(?:עם|ו?ראיתי|ויש)\s+/)[0] ?? '' : rest;
+    return { action: 'open', locationName: birds.length && placePart === rest ? '' : placeFrom(placePart, locations), entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '' };
+  }
   if (CLOSE_RE.test(t)) return { action: 'close', reply: '' };
-  // birds: "תוסיף 2 נשרים", "ראיתי שלושה עגורים", or just "2 נשרים"
+  // birds: "תוסיף 2 נשרים", "ראיתי שלושה עגורים", or just "2 נשרים" —
+  // with no observation open, one opens right here for them
   if (!/[?]|מתי|כמה פעמים|איפה ראיתי|האם/.test(t)) {
     const birds = birdsFrom(t.replace(/^(?:תוסיף|הוסף|להוסיף|תוסיפי|ראיתי|ראינו|שמעתי|יש)\s+/, ''), species);
-    if (birds.length && active) return { action: 'add', entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '' };
+    if (birds.length) return { action: active ? 'add' : 'open', locationName: '', entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '' };
   }
   return null;
 }
@@ -376,17 +455,20 @@ async function applyInterpretation(it: Interpretation, text: string, species: st
       const obs = await openObservation(name, locations);
       const added = it.entries?.length ? applyEntries(obs.entries, it.entries, known) : [];
       await saveObservation(obs);
-      // The Android app starts recording its route (lib/active-tracking.ts).
-      window.dispatchEvent(new CustomEvent('birds:observation-opened', { detail: obs.id }));
       steps.push({ id: obs.id, before: null });
       undoStack = steps;
-      lines.push(`נפתחה תצפית${name ? ` ב${name}` : ''} בשעה ${timeOf(obs.startTime!)}${obs.lat == null ? ' (בלי נקודת מיקום)' : ''}.`);
+      const place = obs.locationName;
+      lines.push(`נפתחה תצפית${place ? ` ב${place}` : ''} בשעה ${timeOf(obs.startTime!)}${obs.lat == null ? ' (בלי נקודת מיקום — לא התקבל GPS)' : ''}.`);
       if (added.length) lines.push(added.join(' · '));
-      if (!name) lines.push('לא שמעתי את שם המקום — אפשר להשלים אותו בעריכת התצפית.');
-      return { reply: lines.join('\n'), active: obs, undoable: true };
+      // The Android app records its route right away (lib/active-tracking.ts).
+      const tracking = await startRouteFor(obs);
+      if (tracking === 'on') lines.push('המסלול מוקלט.');
+      else if (tracking === 'denied') lines.push('המסלול לא מוקלט — צריך לאשר לאפליקציה גישה למיקום.');
+      if (!name && obs.lat == null) lines.push('לא נקלט מיקום ולא נאמר שם מקום — אפשר להשלים בעריכת התצפית.');
+      return { reply: lines.join('\n'), active: obs, undoable: true, opened: true };
     }
     case 'add': {
-      if (!active) return { reply: 'אין תצפית פעילה. אמרו קודם "תפתח תצפית ב..." ואז את הציפורים.', active: null, undoable: false };
+      if (!active) return applyInterpretation({ ...it, action: 'open', locationName: '' }, text, species, locations, null, state);
       const before = clone(active);
       const next = { ...active, entries: entriesOf(active).map((e) => ({ ...e })) };
       const done = applyEntries(next.entries, it.entries ?? [], known);

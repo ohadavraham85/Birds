@@ -397,6 +397,22 @@ async function init(): Promise<void> {
     overlay.remove();
   }
 
+  // The floating voice window (Android, over the home screen) draws only the
+  // assistant — no tabs, views or update checks (lib/voice-float.ts).
+  if (isNativeApp()) {
+    const vf = await import('./lib/voice-float');
+    if (await vf.isVoiceFloat()) {
+      confirmOtaStarted();
+      const { useMemoryFirestoreCache } = await import('./firebase/app');
+      useMemoryFirestoreCache();
+      await loadRegionSettings();
+      void initFirebaseSyncFromSettings().catch((err: unknown) => console.warn('Firebase sync did not start', err));
+      startWidgetSync(); // the home-screen widgets show what was just said
+      await vf.bootVoiceFloat();
+      return;
+    }
+  }
+
   hydrateIcons(document.body);
   await seedSpeciesIfEmpty(SPECIES_SEED, SPECIES_SEED_VERSION);
   await loadRegionSettings();
