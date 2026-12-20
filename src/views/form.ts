@@ -7,7 +7,8 @@ import {
   saveMedia, getMedia, mediaForObservation, deleteMedia, listLocationRows, listTagRows, addTag, listObserverRows, addObserver, saveTrack, getTrack,
   listSeriesRows, getSeries, lastSeriesForSpecies, onDataChanged,
 } from '../db/repository';
-import { listAllKnownSpecies, listRegionSpecies, regionObservations, packSpecies, resolveSpeciesName, speciesComboOptions, activeRegion, ensureTanzaniaTags } from '../lib/regions';
+import { listAllKnownSpecies, listRegionSpecies, regionObservations, packSpecies, resolveSpeciesName, speciesComboOptions, activeRegion, ensureTanzaniaTags, israelAbundance, packAbundance } from '../lib/regions';
+import { SPECIES_DETAILS } from '../data/species-data';
 import { seriesDayLabel, openCreateSeriesModal } from '../lib/series';
 import { toast, toLocalInputValue, fromLocalInputValue, safeHttpUrl, confirmDialog, showModal } from '../lib/ui';
 import { haptic } from '../lib/haptics';
@@ -1455,6 +1456,42 @@ async function onSplitSpeciesToStandalone(species: string, quantity: number, not
   });
 }
 
+/** How rare a species is here (Israel by eBird reports; Tanzania by the pack). */
+function rarityOf(name: string): { level: string; label: string } | null {
+  if (!name) return null;
+  if (activeRegion() === 'tz') return packAbundance(name, 'all');
+  return israelAbundance(SPECIES_DETAILS[name]?.sci);
+}
+const RARE_LEVELS = new Set(['rare', 'vrare', 'vagrant']);
+
+/** The rarity tag under a species row. */
+function showRowRarity(row: HTMLElement): void {
+  const el = row.querySelector<HTMLElement>('.sp-rarity');
+  if (!el) return;
+  const name = row.querySelector<HTMLInputElement>('.sp-input')!.value.trim();
+  const r = rarityOf(name);
+  el.hidden = !r;
+  el.innerHTML = r ? `<span class="sp-abund sp-abund-${r.level}">${escapeHtml(r.label)}</span>${RARE_LEVELS.has(r.level) ? '<span class="sp-rarity-note">מין נדיר — כדאי לתעד בתמונה</span>' : ''}` : '';
+}
+
+/** A rare species just picked: "are you sure?" — no clears the row. */
+async function confirmRareSpecies(row: HTMLElement): Promise<void> {
+  const input = row.querySelector<HTMLInputElement>('.sp-input')!;
+  const name = input.value.trim();
+  showRowRarity(row);
+  const r = rarityOf(name);
+  if (!r || !RARE_LEVELS.has(r.level) || row.dataset.rareOk === name || row.dataset.rareAsking === name) return;
+  row.dataset.rareAsking = name;
+  const where = activeRegion() === 'tz' ? 'בטנזניה' : 'בישראל';
+  const ok = await confirmDialog(`${name} — ${r.label} ${where}. אתה בטוח שזה המין שראית?`, 'כן, בטוח');
+  delete row.dataset.rareAsking;
+  if (ok) { row.dataset.rareOk = name; return; }
+  input.value = '';
+  showRowRarity(row);
+  updateSpeciesCountBadge();
+  input.focus();
+}
+
 function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
   const rows = qs(container, '#species-rows');
   const wrap = document.createElement('div');
@@ -1490,6 +1527,7 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
       </div>
       <input type="file" class="sp-file" accept="image/*,.heic,.tif,.tiff" multiple hidden>
     </div>
+    <div class="sp-rarity" hidden></div>
     <div class="sp-entry-second"${hasNote ? '' : ' hidden'}>
       <input type="text" class="sp-note" aria-label="הערה למין זה" value="${escapeHtml(entry.note || '')}">
     </div>
@@ -1498,6 +1536,8 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
   wrap.append(deleteAction, row);
   rows.appendChild(wrap);
   rowImages.set(row, { pending: [], kept: entry.images ? [...entry.images] : [] });
+  // an already-recorded species: its tag, no question
+  if (entry.species) { row.dataset.rareOk = entry.species; showRowRarity(row); }
   // A row created with a species already filled in (editing, draft-restore,
   // voice dictation) isn't a fresh live report — never let it drop a pin.
   if (entry.species.trim()) pinnedSpeciesRows.add(row);
@@ -1580,6 +1620,7 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
     }
     if (!maybeMergeDuplicateSpecies()) maybeDropNewSpeciesPin();
     updateSpeciesCountBadge();
+    void confirmRareSpecies(row);
   });
 
   const editBtn = row.querySelector<HTMLButtonElement>('.sp-edit-btn')!;
@@ -1617,7 +1658,7 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
     spInput,
     row.querySelector<HTMLElement>('.sp-combo .combo-list')!,
     () => speciesSuggestOrder,
-    { ...speciesComboOptions(), getDefault: () => (seenSpeciesCache.length || activeRegion() !== 'tz' ? seenSpeciesCache : speciesSuggestOrder), onSelect: () => { if (!maybeMergeDuplicateSpecies()) maybeDropNewSpeciesPin(); updateSpeciesCountBadge(); } },
+    { ...speciesComboOptions(), getDefault: () => (seenSpeciesCache.length || activeRegion() !== 'tz' ? seenSpeciesCache : speciesSuggestOrder), onSelect: () => { if (!maybeMergeDuplicateSpecies()) maybeDropNewSpeciesPin(); updateSpeciesCountBadge(); void confirmRareSpecies(row); } },
   );
 
   const fileInput = row.querySelector<HTMLInputElement>('.sp-file')!;

@@ -2965,3 +2965,8 @@ html.voice-float .rec-bar, html.voice-float .record-bar { position: fixed; top: 
 .vf-actions .btn { flex: 1; }
 .vf-obs .obs-timer b { font-size: 1.35rem; }
 .vf-obs .obs-timer { padding: 6px 8px; }
+
+/* observation form: the species' rarity under its row */
+.sp-rarity { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; }
+.sp-rarity .sp-abund { margin-inline-start: 0; }
+.sp-rarity-note { font-size: .78rem; color: #c62828; font-weight: 600; }

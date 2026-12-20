@@ -178,7 +178,10 @@ function applyEntries(entries: SpeciesEntry[], changes: NonNullable<Interpretati
       done.push(`${species}: ${e.quantity}${unknownMark}`);
     } else {
       entries.push({ species, quantity: Math.max(1, qty), ...(c.note ? { note: c.note } : {}), images: [] });
-      done.push(`נוסף ${species}${qty > 1 ? ` ×${qty}` : ''}${unknownMark}`);
+      // a rare species is said out loud, so a mis-heard name gets noticed
+      const ab = activeRegion() === 'tz' ? null : israelAbundance(SPECIES_DETAILS[species]?.sci);
+      const rare = ab && ['rare', 'vrare', 'vagrant'].includes(ab.level) ? ` (⚠ ${ab.label} בישראל — כדאי לוודא)` : '';
+      done.push(`נוסף ${species}${qty > 1 ? ` ×${qty}` : ''}${unknownMark}${rare}`);
     }
   }
   return done;
