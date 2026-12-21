@@ -5,6 +5,7 @@
  * (lib/voice-dictation.ts), so typing works too where the mic doesn't. */
 
 import { showModal, toast } from './ui';
+import { hapticDone, hapticError } from './haptics';
 import { escapeHtml } from './markdown';
 import { icon, geminiIcon } from './icons';
 import { startDictation, stopDictation, isDictating, isVoiceDictationSupported } from './voice-dictation';
@@ -169,8 +170,10 @@ function showVoiceAssistant(listen: boolean): void {
     try {
       const r = await runCommand(text);
       opened = !!r.opened;
+      hapticDone();
       applyResult(r);
     } catch (err) {
+      hapticError();
       addBubble((err as Error).message || 'משהו השתבש.', 'error');
     } finally {
       setBusy(false);

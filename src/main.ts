@@ -15,7 +15,7 @@ import { initFirebaseSyncFromSettings, onFirebaseSyncStatus, type FirebaseSyncSt
 import { checkAndNotify } from './lib/notifications';
 import { refreshTagsCache } from './lib/tags-cache';
 import { refreshSpeciesDetailsCache } from './lib/species-details-cache';
-import { haptic } from './lib/haptics';
+import { setupHaptics } from './lib/haptics';
 import { isPatternLockEnabled, renderLockScreen } from './lib/pattern-lock';
 import { SHARE_TARGET_HASH } from './lib/share-target';
 import { startBackgroundSlideshow } from './lib/bg-slideshow';
@@ -343,30 +343,6 @@ function showUpdatedNotice(): void {
   qs<HTMLButtonElement>(box, '#vd-all').addEventListener('click', () => { close(); openWhatsNew(); });
 }
 
-/** Short haptic pulse on interactive taps app-wide — delegated at the
- * document level (capture phase) so every button/checkbox/tag badge gets
- * feedback for free, current and future, instead of threading a call
- * through each view. Typing gets a lighter, throttled pulse so it doesn't
- * turn into a buzz on every keystroke. */
-function setupHaptics(): void {
-  document.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('button, .btn, [role="button"], .tab, .tag-badge')) haptic();
-  }, true);
-  document.addEventListener('change', (e) => {
-    const t = e.target as HTMLElement;
-    if (t.matches('input[type="checkbox"], input[type="radio"], select')) haptic();
-  }, true);
-  let lastTypingHaptic = 0;
-  document.addEventListener('input', (e) => {
-    const t = e.target as HTMLElement;
-    if (!t.matches('input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="datetime-local"], textarea')) return;
-    const now = Date.now();
-    if (now - lastTypingHaptic < 150) return;
-    lastTypingHaptic = now;
-    haptic(4);
-  }, true);
-}
-
 function setupStatusIndicator(): void {
   const dot = qs(document.body, '#net-status');
   const pill = qs(document.body, '#sync-pill');
@@ -407,6 +383,7 @@ async function init(): Promise<void> {
       useMemoryFirestoreCache();
       await loadRegionSettings();
       void initFirebaseSyncFromSettings().catch((err: unknown) => console.warn('Firebase sync did not start', err));
+      setupHaptics();
       startWidgetSync(); // the home-screen widgets show what was just said
       await vf.bootVoiceFloat();
       return;

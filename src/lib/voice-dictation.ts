@@ -13,6 +13,7 @@
  * phone's own speech recognizer is used instead, through the
  * @capacitor-community/speech-recognition plugin — same handlers either way. */
 
+import { hapticRecordStart, hapticRecordEnd, hapticError } from './haptics';
 import { SpeechRecognition as NativeSpeech } from '@capacitor-community/speech-recognition';
 import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './native';
@@ -227,15 +228,18 @@ export function startDictation(handlers: DictationHandlers, options: { continuou
   void loadVocabulary();
   // every recording runs exactly RECORD_MS, shown by the red bar, then stops by itself
   showRecordBar();
+  hapticRecordStart(); // a buzz when recording starts…
   const done = handlers.onEnd;
   const final = handlers.onFinal;
+  const fail = handlers.onError;
   const continuous = options.continuous ?? false;
   // a single-phrase caller gets everything said in the 4 seconds as one phrase
   const parts: string[] = [];
   handlers = {
     ...handlers,
     onFinal: (t) => { if (continuous) final(t); else parts.push(t); },
-    onEnd: () => { hideRecordBar(); if (!continuous && parts.length) final(parts.join(' ')); done(); },
+    onEnd: () => { hideRecordBar(); hapticRecordEnd(); if (!continuous && parts.length) final(parts.join(' ')); done(); }, // …and a double one when it stops
+    onError: (msg) => { hapticError(); fail(msg); },
   };
   if (isNativeApp()) { void startNative(handlers, options.continuous ?? false, options.prompt); return; }
   const Ctor = getCtor();

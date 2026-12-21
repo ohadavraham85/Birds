@@ -16,6 +16,7 @@ import { icon, geminiIcon, hydrateIcons } from './icons';
 import { startDictation, stopDictation, isDictating, VoicePopup } from './voice-dictation';
 import { runCommand, getActiveObservation, canUndo, undoLast, closeActiveObservation } from './voice-assistant';
 import { closeAtOf, hhmm, extendAutoClose } from './auto-close';
+import { hapticDone, hapticError, hapticRecordEnd } from './haptics';
 import { entriesOf } from './observation';
 import { onDataChanged, saveObservation } from '../db/repository';
 import type { Observation } from '../types';
@@ -137,6 +138,7 @@ async function run(text: string, opts: { placeAsSaid?: string } = {}): Promise<v
   render();
   try {
     const r = await runCommand(text, opts);
+    if (r.choosePlace) hapticRecordEnd(); else hapticDone();
     lastReply = r.reply;
     lastError = false;
     active = r.active;
@@ -147,6 +149,7 @@ async function run(text: string, opts: { placeAsSaid?: string } = {}): Promise<v
     // just opened — go straight on to the birds
     if (r.opened) setTimeout(() => listen(), 700);
   } catch (err) {
+    hapticError();
     lastReply = (err as Error).message || 'משהו השתבש.';
     lastError = true;
     busy = false;
