@@ -17,6 +17,8 @@ export interface ComboOptions {
   searchText?: (s: string) => string;
   /** How a suggestion is shown in the list (picking it still puts the suggestion itself in the field). */
   label?: (s: string) => string;
+  /** Extra HTML after a suggestion's name (e.g. a species' rarity tag). */
+  badge?: (s: string) => string;
 }
 
 export function wireCombo(inp: HTMLInputElement, list: HTMLElement, getSuggestions: () => string[], opts: ComboOptions = {}): void {
@@ -49,7 +51,7 @@ export function wireCombo(inp: HTMLInputElement, list: HTMLElement, getSuggestio
     hlIndex = -1;
     if (!matches.length) { list.hidden = true; return; }
     list.innerHTML = matches
-      .map((s) => `<button type="button" data-name="${escapeHtml(s)}"${opts.label ? ' dir="auto"' : ''}>${highlight(opts.label ? opts.label(s) : s, showAll ? '' : q)}</button>`)
+      .map((s) => `<button type="button" data-name="${escapeHtml(s)}"${opts.label ? ' dir="auto"' : ''}><span class="combo-name">${highlight(opts.label ? opts.label(s) : s, showAll ? '' : q)}</span>${opts.badge ? opts.badge(s) : ''}</button>`)
       .join('');
     cancelBlurClose();
     if (list.hidden) openedAt = Date.now();

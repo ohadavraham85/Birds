@@ -2970,3 +2970,8 @@ html.voice-float .rec-bar, html.voice-float .record-bar { position: fixed; top: 
 .sp-rarity { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; }
 .sp-rarity .sp-abund { margin-inline-start: 0; }
 .sp-rarity-note { font-size: .78rem; color: #c62828; font-weight: 600; }
+
+/* suggestion lists: a badge (e.g. the species' rarity) at the line's end */
+.combo-list button { display: flex; align-items: center; gap: 8px; }
+.combo-list button .combo-name { flex: 1; min-width: 0; }
+.combo-list button .sp-abund { flex: none; margin-inline-start: 0; font-size: .68rem; }

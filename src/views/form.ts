@@ -1658,7 +1658,13 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
     spInput,
     row.querySelector<HTMLElement>('.sp-combo .combo-list')!,
     () => speciesSuggestOrder,
-    { ...speciesComboOptions(), getDefault: () => (seenSpeciesCache.length || activeRegion() !== 'tz' ? seenSpeciesCache : speciesSuggestOrder), onSelect: () => { if (!maybeMergeDuplicateSpecies()) maybeDropNewSpeciesPin(); updateSpeciesCountBadge(); void confirmRareSpecies(row); } },
+    {
+      ...speciesComboOptions(),
+      getDefault: () => (seenSpeciesCache.length || activeRegion() !== 'tz' ? seenSpeciesCache : speciesSuggestOrder),
+      onSelect: () => { if (!maybeMergeDuplicateSpecies()) maybeDropNewSpeciesPin(); updateSpeciesCountBadge(); void confirmRareSpecies(row); },
+      // the rarity right in the suggestions, before picking
+      badge: (s) => { const r = rarityOf(s); return r ? `<span class="sp-abund sp-abund-${r.level}">${escapeHtml(r.label)}</span>` : ''; },
+    },
   );
 
   const fileInput = row.querySelector<HTMLInputElement>('.sp-file')!;
