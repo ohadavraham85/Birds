@@ -56,10 +56,11 @@ public class VoicePopupPlugin extends Plugin {
 
     @PluginMethod
     public void floatMove(PluginCall call) {
+        int dx = call.getInt("dx", 0);
         int dy = call.getInt("dy", 0);
         if (getActivity() instanceof VoiceFloatActivity) {
             VoiceFloatActivity a = (VoiceFloatActivity) getActivity();
-            a.runOnUiThread(() -> a.moveBy(dy));
+            a.runOnUiThread(() -> a.moveBy(dx, dy));
         }
         call.resolve();
     }

@@ -42,6 +42,64 @@ export interface AssistantResult {
   undoable: boolean;
   /** True when this command opened a new observation. */
   opened?: boolean;
+  /** The place said isn't a known one but sounds like some — pick one
+   * (or keep the name as said); nothing was opened yet. */
+  choosePlace?: { said: string; options: string[]; command: string };
+}
+
+/* ---------- understanding a spoken place name ---------- */
+
+/** "אתר טבלן", "בשמורת החולה" → comparable letters only. */
+function normPlace(s: string): string {
+  return s.toLowerCase()
+    .replace(/^(?:ב-?|ל-?)(?=\S{3})/, '')
+    .replace(/(?:^|\s)(?:אתר|האתר|מקום|המקום|ליד|באזור|אזור|של)(?=\s|$)/g, ' ')
+    .replace(/[ךםןףץ]/g, (c) => ({ ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' } as Record<string, string>)[c]!)
+    .replace(/["'׳״.,()\-–]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function levenshtein(a: string, b: string): number {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]!;
+    d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = d[j]!;
+      d[j] = Math.min(d[j]! + 1, d[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return d[b.length]!;
+}
+
+/** 0–1: how much a known place sounds like what was said. */
+function placeScore(said: string, known: string): number {
+  const a = normPlace(said);
+  const b = normPlace(known);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const ac = a.replace(/\s/g, '');
+  const bc = b.replace(/\s/g, '');
+  if (bc.includes(ac) || ac.includes(bc)) return 0.9 * Math.min(ac.length, bc.length) / Math.max(ac.length, bc.length) + 0.1;
+  // the best-matching word of the known name for each word said
+  const words = b.split(' ');
+  const per = a.split(' ').map((w) => Math.max(...words.map((k) => 1 - levenshtein(w, k) / Math.max(w.length, k.length))));
+  const wordScore = per.reduce((x, y) => x + y, 0) / per.length;
+  const whole = 1 - levenshtein(ac, bc) / Math.max(ac.length, bc.length);
+  return Math.max(wordScore * 0.95, whole);
+}
+
+/** Known places (saved ones and past observations') that sound like `said`, best first. */
+export async function placeSuggestions(said: string, limit = 5): Promise<{ name: string; score: number }[]> {
+  const [locations, observations] = await Promise.all([listLocationRows(), listObservations()]);
+  const uses = new Map<string, number>();
+  for (const l of locations) if (l.name && !l.deleted) uses.set(l.name, (uses.get(l.name) ?? 0) + 1);
+  for (const o of observations) if (!o.deleted && o.locationName) uses.set(o.locationName, (uses.get(o.locationName) ?? 0) + 1);
+  return [...uses.entries()]
+    .map(([name, n]) => ({ name, score: placeScore(said, name) + Math.min(n, 20) / 1000 }))
+    .filter((x) => x.score >= 0.5)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 }
 
 /** Starts the new observation's route on the Android app. */
@@ -419,9 +477,22 @@ function localInterpretation(text: string, species: string[], locations: string[
   return null;
 }
 
-export async function runCommand(text: string): Promise<AssistantResult> {
+/** `placeAsSaid`: open at the place name exactly as given (picked from the
+ * suggestions, or "keep it as I said"). */
+export async function runCommand(text: string, opts: { placeAsSaid?: string } = {}): Promise<AssistantResult> {
   const [species, locations, active] = await Promise.all([listRegionSpecies(), listLocationRows(), getActiveObservation()]);
   const local = localInterpretation(text, species, locations.map((l) => l.name), active);
+  if (local?.action === 'open' && opts.placeAsSaid != null) local.locationName = opts.placeAsSaid;
+  else if (local?.action === 'open' && local.locationName && !locations.some((l) => l.name === local.locationName)) {
+    // a place we don't know by that name: the one it surely is, or a choice
+    const sugg = await placeSuggestions(local.locationName);
+    const exactKnown = sugg.find((s) => s.name === local.locationName);
+    if (exactKnown) { /* a past observation's place, as said */ }
+    else if (sugg[0] && sugg[0].score >= 0.9 && (!sugg[1] || sugg[0].score - sugg[1].score >= 0.08)) local.locationName = sugg[0].name;
+    else if (sugg.length) {
+      return { reply: `לא מצאתי מקום בשם "${local.locationName}". האם התכוונת לאחד מאלה?`, active, undoable: false, choosePlace: { said: local.locationName, options: sugg.map((s) => s.name), command: text } };
+    }
+  }
   if (local) return applyInterpretation(local, text, species, locations, active);
   const nowIso = new Date().toISOString();
   const state = active

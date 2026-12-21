@@ -130,8 +130,33 @@ function showVoiceAssistant(listen: boolean): void {
   function applyResult(r: AssistantResult): void {
     active = r.active;
     addBubble(r.reply, 'bot');
+    if (r.choosePlace) addPlaceChoices(r.choosePlace);
     undoBtn.hidden = !canUndo();
     renderSession();
+  }
+
+  /** A place it didn't know: the known places it sounds like, as buttons. */
+  function addPlaceChoices(c: NonNullable<AssistantResult['choosePlace']>): void {
+    const box = document.createElement('div');
+    box.className = 'va-choices';
+    for (const name of [...c.options, c.said]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-sm';
+      btn.textContent = name === c.said ? `מקום חדש: "${name}"` : name;
+      btn.addEventListener('click', () => {
+        box.remove();
+        addBubble(name, 'user');
+        setBusy(true);
+        void runCommand(c.command, { placeAsSaid: name })
+          .then((r) => { applyResult(r); if (r.opened && micBtn && !isDictating()) setTimeout(() => micBtn.click(), 700); })
+          .catch((err: unknown) => addBubble((err as Error).message || 'משהו השתבש.', 'error'))
+          .finally(() => setBusy(false));
+      });
+      box.appendChild(btn);
+    }
+    logEl.appendChild(box);
+    logEl.scrollTop = logEl.scrollHeight;
   }
 
   async function send(text: string): Promise<void> {

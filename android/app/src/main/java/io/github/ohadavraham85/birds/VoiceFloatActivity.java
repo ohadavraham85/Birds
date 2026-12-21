@@ -20,7 +20,8 @@ import io.github.ohadavraham85.birds.widgets.BirdsWidgetsPlugin;
  * close; touches outside it reach the home screen. Its own task, so closing
  * it doesn't bring the app forward. */
 public class VoiceFloatActivity extends BridgeActivity {
-    private static final int MARGIN_DP = 10;
+    private static final int MARGIN_DP = 8;
+    private static final int WIDTH_DP = 290;
 
     public static Intent intent(Context c) {
         Intent i = new Intent(c, VoiceFloatActivity.class);
@@ -40,11 +41,13 @@ public class VoiceFloatActivity extends BridgeActivity {
         w.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
-        w.setGravity(Gravity.BOTTOM);
+        // a small card, placed by x/y from the top-left so it can be dragged anywhere
+        w.setGravity(Gravity.TOP | Gravity.LEFT);
         WindowManager.LayoutParams lp = w.getAttributes();
-        lp.width = screenWidth() - 2 * dp(MARGIN_DP);
-        lp.height = dp(330);
-        lp.y = dp(70);
+        lp.width = Math.min(dp(WIDTH_DP), screenWidth() - 2 * dp(MARGIN_DP));
+        lp.height = dp(200);
+        lp.x = (screenWidth() - lp.width) / 2;
+        lp.y = Math.round(screenHeight() * 0.42f);
         w.setAttributes(lp);
         if (bridge != null && bridge.getWebView() != null) {
             bridge.getWebView().setBackgroundColor(Color.TRANSPARENT);
@@ -78,23 +81,27 @@ public class VoiceFloatActivity extends BridgeActivity {
     void setContentHeight(int cssPx) {
         Window w = getWindow();
         WindowManager.LayoutParams lp = w.getAttributes();
-        lp.height = Math.min(dp(Math.max(cssPx, 120)), screenHeight() - dp(80));
-        clampY(lp);
+        lp.height = Math.min(dp(Math.max(cssPx, 100)), screenHeight() - dp(80));
+        clamp(lp);
         w.setAttributes(lp);
         if (bridge != null && bridge.getWebView() != null) bridge.getWebView().setVisibility(android.view.View.VISIBLE);
     }
 
-    /** Dragged by the card's handle: dy > 0 moves it down. */
-    void moveBy(int cssDy) {
+    /** Dragged by the card's handle, by (dx, dy) CSS px. */
+    void moveBy(int cssDx, int cssDy) {
         Window w = getWindow();
         WindowManager.LayoutParams lp = w.getAttributes();
-        lp.y -= dp(cssDy);
-        clampY(lp);
+        lp.x += dp(cssDx);
+        lp.y += dp(cssDy);
+        clamp(lp);
         w.setAttributes(lp);
     }
 
-    private void clampY(WindowManager.LayoutParams lp) {
-        int max = Math.max(0, screenHeight() - lp.height - dp(40));
-        lp.y = Math.max(dp(8), Math.min(lp.y, max));
+    /** Keeps the card on the screen. */
+    private void clamp(WindowManager.LayoutParams lp) {
+        int maxX = Math.max(0, screenWidth() - lp.width);
+        int maxY = Math.max(0, screenHeight() - lp.height - dp(24));
+        lp.x = Math.max(0, Math.min(lp.x, maxX));
+        lp.y = Math.max(dp(24), Math.min(lp.y, maxY));
     }
 }

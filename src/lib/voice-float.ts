@@ -7,15 +7,17 @@
  *    named from your saved places, past observations or the map), starts
  *    the route, and listens again for what you saw;
  *  - saying birds with nothing open opens an observation here for them;
- *  - drag the handle to move the window, ✕ hides it, ⤢ opens the app. */
+ *  - the open observation's species are rows with − / + / remove;
+ *  - a place name it doesn't know offers the known places it sounds like;
+ *  - drag the top bar to move the window anywhere, ✕ hides it. */
 
 import { escapeHtml } from './markdown';
 import { icon, geminiIcon, hydrateIcons } from './icons';
 import { startDictation, stopDictation, isDictating, VoicePopup } from './voice-dictation';
 import { runCommand, getActiveObservation, canUndo, undoLast, closeActiveObservation } from './voice-assistant';
-import { obsTimersHtml } from './voice-assistant-modal';
+import { closeAtOf, hhmm, extendAutoClose } from './auto-close';
 import { entriesOf } from './observation';
-import { onDataChanged } from '../db/repository';
+import { onDataChanged, saveObservation } from '../db/repository';
 import type { Observation } from '../types';
 
 export async function isVoiceFloat(): Promise<boolean> {
@@ -26,7 +28,6 @@ let root: HTMLElement;
 let active: Observation | null = null;
 let routeLine = '';
 let busy = false;
-let lastSaid = '';
 let lastReply = '';
 let lastError = false;
 
@@ -43,57 +44,84 @@ async function refreshRoute(): Promise<void> {
   } catch { /* not the Android app */ }
 }
 
-function speciesLine(o: Observation): string {
+const hms = (ms: number): string => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
+  return h ? `${h}:${m}:${String(t % 60).padStart(2, '0')}` : `${m}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/** The open observation's species — like the form's rows: − / + / remove. */
+function speciesRowsHtml(o: Observation): string {
   const list = entriesOf(o).filter((e) => e.species);
-  return list.length ? list.map((e) => (e.quantity > 1 ? `${e.species} ×${e.quantity}` : e.species)).join(', ') : 'עדיין אין מינים';
+  if (!list.length) return '<div class="vf-soft vf-empty">עדיין אין מינים — אמרו מה ראיתם</div>';
+  return `<div class="vf-sp-list">${list.map((e) => `
+    <div class="vf-sp" data-sp="${escapeHtml(e.species)}">
+      <span class="vf-sp-name">${escapeHtml(e.species)}</span>
+      <button type="button" class="vf-q" data-q="-1" aria-label="פחות">−</button>
+      <b class="vf-sp-qty">${e.quantity}</b>
+      <button type="button" class="vf-q" data-q="1" aria-label="עוד">+</button>
+      <button type="button" class="vf-q vf-q-del" data-q="del" aria-label="הסרה">${icon('trash')}</button>
+    </div>`).join('')}</div>`;
 }
 
 function render(): void {
+  const listening = isDictating();
+  const startMs = active ? new Date(active.startTime || active.dateTime).getTime() : 0;
+  const closeAt = active ? closeAtOf(active) : 0;
   root.innerHTML = `
     <div class="vf-card" dir="rtl">
       <div class="vf-head" id="vf-drag">
         <span class="vf-grip" aria-hidden="true"></span>
-        <span class="vf-title">${geminiIcon()} עוזר קולי</span>
-        <button type="button" class="vf-icon-btn" id="vf-app" title="פתיחת האפליקציה" aria-label="פתיחת האפליקציה">${icon('openOut')}</button>
+        <span class="vf-title">${active ? `<span class="va-live-dot" aria-hidden="true"></span>${escapeHtml(active.locationName || 'תצפית פעילה')}` : `${geminiIcon()} עוזר קולי`}</span>
+        <button type="button" class="vf-icon-btn" id="vf-more" title="עוד" aria-label="עוד">${icon('list')}</button>
         <button type="button" class="vf-icon-btn" id="vf-close" title="סגירה" aria-label="סגירה">${icon('x')}</button>
       </div>
       ${active ? `
-        <div class="vf-obs">
-          <div class="vf-obs-head"><span class="va-live-dot" aria-hidden="true"></span>
-            <b>${escapeHtml(active.locationName || 'תצפית פעילה')}</b></div>
-          <div class="vf-species">${escapeHtml(speciesLine(active))}</div>
-          ${routeLine ? `<div class="vf-soft">${escapeHtml(routeLine)}</div>` : ''}
-          ${obsTimersHtml(active)}
-        </div>` : `<div class="vf-obs vf-none">אין תצפית פתוחה</div>`}
-      <button type="button" class="vf-mic${isDictating() ? ' on' : ''}" id="vf-mic" ${busy ? 'disabled' : ''}>
-        <span class="vf-mic-ico">${icon('mic')}</span>
-        <span class="vf-mic-text"><b id="vf-prompt">${isDictating() ? 'מקשיב...' : busy ? 'רגע...' : 'לחצו ודברו'}</b>
-          <span class="vf-soft" id="vf-heard">${escapeHtml(active ? HINTS_OPEN : HINTS_NONE)}</span></span>
-      </button>
-      ${lastReply ? `
-        <div class="vf-result${lastError ? ' err' : ''}">
-          ${lastSaid ? `<div class="vf-said">״${escapeHtml(lastSaid)}״</div>` : ''}
-          <div>${escapeHtml(lastReply).replace(/\n/g, '<br>')}</div>
-          ${canUndo() ? '<button type="button" class="btn btn-sm" id="vf-undo">ביטול הפעולה</button>' : ''}
+        <div class="vf-timers">
+          <span title="זמן בתצפית">${icon('clock')} <b data-vf-up="${startMs}">${hms(Date.now() - startMs)}</b></span>
+          <span class="vf-down${closeAt - Date.now() < 10 * 60_000 ? ' soon' : ''}" title="נסגרת ב-${hhmm(closeAt)}">נסגרת בעוד <b data-vf-down="${closeAt}">${hms(closeAt - Date.now())}</b></span>
+          <button type="button" class="vf-chip" id="vf-extend">+שעה</button>
+          ${routeLine ? `<span class="vf-route">${escapeHtml(routeLine)}</span>` : ''}
+        </div>
+        ${speciesRowsHtml(active)}` : ''}
+      ${choice ? `
+        <div class="vf-choose">
+          <div class="vf-soft">לא מצאתי "${escapeHtml(choice.said)}". התכוונת ל:</div>
+          ${choice.options.map((o) => `<button type="button" class="vf-place" data-place="${escapeHtml(o)}">${icon('pin')} ${escapeHtml(o)}</button>`).join('')}
+          <button type="button" class="vf-place vf-place-as" data-place="${escapeHtml(choice.said)}">${icon('plus')} מקום חדש: "${escapeHtml(choice.said)}"</button>
         </div>` : ''}
-      <form class="vf-type" id="vf-form">
-        <input type="text" id="vf-text" placeholder="או כתבו כאן..." autocomplete="off">
-        <button type="submit" class="btn btn-primary btn-sm">שליחה</button>
-      </form>
-      ${active ? `<div class="vf-actions">
-        <button type="button" class="btn btn-sm" id="vf-open-obs">${icon('journal')} לתצפית</button>
-        <button type="button" class="btn btn-sm" id="vf-close-obs">${icon('check')} סגירת התצפית</button>
-      </div>` : ''}
+      <div class="vf-mic-row">
+        <button type="button" class="vf-mic${listening ? ' on' : ''}" id="vf-mic" ${busy ? 'disabled' : ''} aria-label="${listening ? 'עצירה' : 'דברו'}">${icon('mic')}</button>
+        <div class="vf-mic-text">
+          <b>${listening ? 'מקשיב...' : busy ? 'רגע...' : choice ? 'בחרו מקום, או אמרו שוב' : 'לחצו ודברו'}</b>
+          <span class="vf-soft${lastError && !listening ? ' vf-err' : ''}" id="vf-heard">${escapeHtml(lastReply && !listening ? lastReply.split('\n')[0]! : active ? HINTS_OPEN : HINTS_NONE)}</span>
+        </div>
+        ${canUndo() && !listening ? '<button type="button" class="vf-chip" id="vf-undo" title="ביטול הפעולה האחרונה">ביטול</button>' : ''}
+      </div>
+      <div class="vf-extra"${moreOpen ? '' : ' hidden'}>
+        <form class="vf-type" id="vf-form">
+          <input type="text" id="vf-text" placeholder="או כתבו כאן..." autocomplete="off">
+          <button type="submit" class="btn btn-primary btn-sm">שליחה</button>
+        </form>
+        <div class="vf-actions">
+          <button type="button" class="btn btn-sm" id="vf-app">${icon('openOut')} ${active ? 'לתצפית' : 'לאפליקציה'}</button>
+          ${active ? `<button type="button" class="btn btn-sm" id="vf-close-obs">${icon('check')} סגירת התצפית</button>` : ''}
+        </div>
+      </div>
     </div>`;
   hydrateIcons(root);
   wire();
   fitWindow();
 }
 
+let moreOpen = false;
+let choice: { said: string; options: string[]; command: string } | null = null;
+
 function fitWindow(): void {
   requestAnimationFrame(() => {
     const card = root.querySelector<HTMLElement>('.vf-card');
-    if (card) void VoicePopup.floatResize({ height: Math.ceil(card.getBoundingClientRect().height) + 8 }).catch(() => undefined);
+    if (card) void VoicePopup.floatResize({ height: Math.ceil(card.getBoundingClientRect().height) + 4 }).catch(() => undefined);
   });
 }
 
@@ -103,15 +131,16 @@ async function reload(): Promise<void> {
   if (!isDictating()) render();
 }
 
-async function run(text: string): Promise<void> {
+async function run(text: string, opts: { placeAsSaid?: string } = {}): Promise<void> {
   busy = true;
-  lastSaid = text;
+  
   render();
   try {
-    const r = await runCommand(text);
+    const r = await runCommand(text, opts);
     lastReply = r.reply;
     lastError = false;
     active = r.active;
+    choice = r.choosePlace ?? null;
     await refreshRoute();
     busy = false;
     render();
@@ -134,47 +163,81 @@ function listen(): void {
     onError: (msg) => { lastReply = msg; lastError = true; },
     onEnd: () => {
       const said = heard.trim();
-      if (said) void run(said);
-      else render();
+      if (!said) { render(); return; }
+      // a place picked by voice from the suggestions
+      if (choice) {
+        const pick = choice.options.find((o) => said.includes(o) || o.includes(said));
+        if (pick) { const cmd = choice.command; choice = null; void run(cmd, { placeAsSaid: pick }); return; }
+        choice = null;
+      }
+      void run(said);
     },
   }, { prompt: active ? HINTS_OPEN : HINTS_NONE });
+  render();
+}
+
+/** − / + / remove on a species row, saved like any edit. */
+async function changeQty(species: string, q: string): Promise<void> {
+  const o = await getActiveObservation();
+  if (!o) return;
+  const entries = entriesOf(o).map((e) => ({ ...e }));
+  const i = entries.findIndex((e) => e.species === species);
+  if (i < 0) return;
+  if (q === 'del') entries.splice(i, 1);
+  else entries[i]!.quantity = Math.max(1, entries[i]!.quantity + Number(q));
+  active = await saveObservation({ ...o, entries, updatedAt: new Date().toISOString() });
   render();
 }
 
 function wire(): void {
   root.querySelector('#vf-mic')!.addEventListener('click', () => { if (isDictating()) stopDictation(); else listen(); });
   root.querySelector('#vf-close')!.addEventListener('click', () => { if (isDictating()) stopDictation(); void VoicePopup.floatClose(); });
-  root.querySelector('#vf-app')!.addEventListener('click', () => {
+  root.querySelector('#vf-more')!.addEventListener('click', () => { moreOpen = !moreOpen; render(); });
+  root.querySelector('#vf-app')?.addEventListener('click', () => {
     void VoicePopup.floatOpenApp({ link: active ? `birds://observation?id=${active.id}` : 'birds://home' });
   });
-  root.querySelector('#vf-open-obs')?.addEventListener('click', () => {
-    if (active) void VoicePopup.floatOpenApp({ link: `birds://observation?id=${active.id}` });
+  root.querySelector('#vf-extend')?.addEventListener('click', () => {
+    if (active) void extendAutoClose(active.id, 60 * 60_000).then(() => reload());
   });
+  root.querySelectorAll<HTMLButtonElement>('.vf-q').forEach((b) => b.addEventListener('click', () => {
+    const sp = b.closest<HTMLElement>('.vf-sp')?.dataset.sp;
+    if (sp) void changeQty(sp, b.dataset.q!);
+  }));
+  root.querySelectorAll<HTMLButtonElement>('.vf-place').forEach((b) => b.addEventListener('click', () => {
+    if (!choice) return;
+    const cmd = choice.command;
+    choice = null;
+    void run(cmd, { placeAsSaid: b.dataset.place! });
+  }));
   root.querySelector('#vf-close-obs')?.addEventListener('click', () => {
     busy = true; render();
-    void closeActiveObservation().then((r) => { lastSaid = ''; lastReply = r.reply; lastError = false; active = null; })
+    void closeActiveObservation().then((r) => { lastReply = r.reply; lastError = false; active = null; })
       .finally(() => { busy = false; void reload(); });
   });
   root.querySelector('#vf-undo')?.addEventListener('click', () => {
-    void undoLast().then(() => { lastReply = 'הפעולה האחרונה בוטלה.'; lastSaid = ''; }).finally(() => void reload());
+    void undoLast().then(() => { lastReply = 'הפעולה האחרונה בוטלה.'; }).finally(() => void reload());
   });
-  root.querySelector<HTMLFormElement>('#vf-form')!.addEventListener('submit', (e) => {
+  root.querySelector<HTMLFormElement>('#vf-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const input = root.querySelector<HTMLInputElement>('#vf-text')!;
     const text = input.value.trim();
     if (text) { input.value = ''; void run(text); }
   });
-  // drag the handle to move the window up and down
+  // drag the top bar to move the window anywhere: the finger's spot in the
+  // card stays put, so each move is measured from where it was pressed
   const handle = root.querySelector<HTMLElement>('#vf-drag')!;
   handle.addEventListener('pointerdown', (e) => {
     if ((e.target as HTMLElement).closest('button')) return;
-    let lastY = e.screenY;
+    const ax = e.clientX;
+    const ay = e.clientY;
+    let inFlight = false;
     handle.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent): void => {
-      const dy = Math.round(ev.screenY - lastY);
-      if (Math.abs(dy) < 2) return;
-      lastY = ev.screenY;
-      void VoicePopup.floatMove({ dy });
+      const dx = Math.round(ev.clientX - ax);
+      const dy = Math.round(ev.clientY - ay);
+      if (inFlight || (Math.abs(dx) < 2 && Math.abs(dy) < 2)) return;
+      inFlight = true;
+      void VoicePopup.floatMove({ dx, dy }).finally(() => { inFlight = false; });
     };
     const up = (): void => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up); };
     handle.addEventListener('pointermove', move);
@@ -192,8 +255,17 @@ export async function bootVoiceFloat(): Promise<void> {
   await reload();
   onDataChanged(() => { if (!busy) void reload(); });
   // shown (again) from a widget: listen right away
-  window.addEventListener('birds:float-shown', () => { lastReply = ''; lastSaid = ''; void reload().then(() => setTimeout(() => listen(), 250)); });
+  window.addEventListener('birds:float-shown', () => { lastReply = ''; void reload().then(() => setTimeout(() => listen(), 250)); });
   // the route's distance, every half minute (not while listening or typing)
   setInterval(() => { if (!isDictating() && !busy && document.activeElement?.id !== 'vf-text') void reload(); }, 30000);
+  // the two clocks tick every second
+  setInterval(() => {
+    const now = Date.now();
+    root.querySelectorAll<HTMLElement>('[data-vf-up]').forEach((el) => { el.textContent = hms(now - Number(el.dataset.vfUp)); });
+    root.querySelectorAll<HTMLElement>('[data-vf-down]').forEach((el) => {
+      el.textContent = hms(Number(el.dataset.vfDown) - now);
+      el.parentElement?.classList.toggle('soon', Number(el.dataset.vfDown) - now < 10 * 60_000);
+    });
+  }, 1000);
   setTimeout(() => listen(), 300);
 }

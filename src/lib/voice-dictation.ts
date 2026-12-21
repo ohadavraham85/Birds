@@ -140,7 +140,7 @@ export const VoicePopup = registerPlugin<{
   /** The floating voice window (VoiceFloatActivity) — see lib/voice-float.ts. */
   floatInfo(): Promise<{ floating: boolean }>;
   floatResize(o: { height: number }): Promise<void>;
-  floatMove(o: { dy: number }): Promise<void>;
+  floatMove(o: { dx: number; dy: number }): Promise<void>;
   floatClose(): Promise<void>;
   floatOpenApp(o: { link: string }): Promise<void>;
 }>('VoicePopup');
