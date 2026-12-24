@@ -31,6 +31,8 @@ interface Interpretation {
   entries?: { species: string; quantity?: number; mode?: 'add' | 'set' | 'remove'; note?: string }[];
   query?: { species?: string[]; locations?: string[]; from?: string; to?: string };
   reply?: string;
+  /** Words after the place that sounded like birds but none was recognized. */
+  unheard?: string;
 }
 
 export interface AssistantResult {
@@ -414,6 +416,8 @@ async function answerQuestion(question: string, q: NonNullable<Interpretation['q
  * about the rest (questions, unusual phrasing). */
 
 const OPEN_RE = /(?:^|\s)(?:תפתח|פתח|לפתוח|תפתחי|פותח|פותחת|נפתח|תתחיל|התחל|להתחיל|מתחיל|מתחילה)\s+(?:לי\s+)?(?:את\s+)?(?:ה)?(?:תצפית|מיקום|תצפית\s+חדשה|מיקום\s+חדש)(?:\s+חדשה|\s+חדש)?\s*(.*)$/;
+/** Where a place ends and the birds start: "עם", "ותרשום (לי)", "ותוסיף", "וראיתי"… */
+const BIRDS_AFTER_RE = /\s+(?:עם|וגם|ויש|ו?ראיתי|ו?ראינו|ו?(?:תרשום|תרשמי|רשום|לרשום|תוסיף|תוסיפי|הוסף|להוסיף|תכניס|תשים)(?:\s+לי)?(?:\s+גם)?)\s+/;
 /** "כאן", "במקום הזה", "במיקום שלי", "איפה שאני נמצא" — where the user stands. */
 const HERE_RE = /^(?:ב|ל)?(?:כאן|פה|הנה|עכשיו|ה?מקום\s+(?:הזה|הנוכחי|שלי|שאני\s+נמצא(?:\s+בו)?)|ה?מיקום\s+(?:הזה|הנוכחי|שלי|שאני\s+נמצא(?:\s+בו)?)|ה?אזור\s+(?:הזה|הנוכחי)|איפה\s+ש?אני(?:\s+נמצא|\s+עומד)?|מה\s+שאני\s+נמצא)(?:\s+(?:עכשיו|כרגע|בבקשה))?$/;
 const CLOSE_RE = /(?:^|\s)(?:תסגור|סגור|לסגור|תסגרי|סוגר|סוגרת|סיימתי|סיים|לסיים|תסיים|סיום)(?:\s+(?:את\s+)?(?:ה)?תצפית)?\s*$/;
@@ -421,8 +425,9 @@ const CLOSE_RE = /(?:^|\s)(?:תסגור|סגור|לסגור|תסגרי|סוגר|
 /** "בנחל תבור" → "נחל תבור" (a known place wins as said). */
 function placeFrom(rest: string, locations: string[]): string {
   const said = rest.replace(/[.,!?]+$/g, '').replace(/\s+(?:עכשיו|כרגע|בבקשה)$/, '').trim();
-  // "במקום הזה" / "כאן" — no name: the GPS names it
-  if (!said || HERE_RE.test(said)) return '';
+  // "במקום הזה" / "כאן" — no name: the GPS names it. A long sentence or one
+  // with a request in it is no place name either.
+  if (!said || HERE_RE.test(said) || said.split(/\s+/).length > 5 || /(?:^|\s)ו?(?:תרשום|תוסיף|רשום|ראיתי|שאני)(?:\s|$)/.test(said)) return '';
   const known = [...locations].sort((a, b) => b.length - a.length).find((l) => said.includes(l));
   if (known) return known;
   const stripped = said.replace(/^(?:ב-?|באזור\s+|ליד\s+|של\s+|ב\s+)/, '').trim();
@@ -448,10 +453,11 @@ function speciesIn(chunk: string, species: string[]): string | undefined {
   if (best) return best;
   // a word or two mis-heard ("עגורים אפרים", "שקנאי מצוע"): each word of the
   // name close enough to one said
-  const said = [...words].filter((w) => w.length >= 2);
+  // compared by sound: "הקו האיטי" is "עקב עיטי" (ע/ה/א, ק/כ, ב/ו, ט/ת alike)
+  const said = [...words].filter((w) => w.length >= 2).map(sound);
   let fuzzy: { name: string; d: number } | undefined;
   for (const name of species) {
-    const parts = name.split(/[\s-]+/).map(stem).filter(Boolean);
+    const parts = name.split(/[\s-]+/).map(stem).filter(Boolean).map(sound);
     if (!parts.length || parts.join('').length < 4) continue;
     let total = 0;
     let ok = true;
@@ -460,7 +466,7 @@ function speciesIn(chunk: string, species: string[]): string | undefined {
       if (d > (p.length <= 4 ? 1 : 2)) { ok = false; break; }
       total += d;
     }
-    if (ok && total > 0 && (!fuzzy || total < fuzzy.d || (total === fuzzy.d && name.length > fuzzy.name.length))) fuzzy = { name, d: total };
+    if (ok && (!fuzzy || total < fuzzy.d || (total === fuzzy.d && name.length > fuzzy.name.length))) fuzzy = { name, d: total };
   }
   if (fuzzy) return fuzzy.name;
   // just the first word ("נשר", "חסידות") — the species of that name most
@@ -469,10 +475,29 @@ function speciesIn(chunk: string, species: string[]): string | undefined {
   for (const name of species) {
     const first = stem(name.split(/[\s-]+/)[0] ?? '');
     if (!first || first.length < 2 || !words.has(first)) continue;
-    const n = israelAbundance(SPECIES_DETAILS[name]?.sci)?.records ?? 0;
+    // the one this user records most, then the one most reported in Israel
+    const n = (personalCounts.get(name) ?? 0) * 1e7 + (israelAbundance(SPECIES_DETAILS[name]?.sci)?.records ?? 0);
     if (!top || n > top.n) top = { name, n };
   }
   return top?.name;
+}
+
+/** How many of the user's observations have each species (for "נשר" alone). */
+let personalCounts = new Map<string, number>();
+async function loadPersonalCounts(): Promise<void> {
+  const m = new Map<string, number>();
+  for (const o of await listObservations()) {
+    if (o.deleted) continue;
+    for (const e of entriesOf(o)) if (e.species) m.set(e.species, (m.get(e.species) ?? 0) + 1);
+  }
+  personalCounts = m;
+}
+
+/** A Hebrew word as it sounds: no "ה" of the definite article, and letters
+ * a speech recognizer mixes up made one (ע/ה/א, ק/כ, ב/ו, ט/ת, ס/ש). */
+function sound(word: string): string {
+  const w = word.length > 3 && word.startsWith('ה') ? word.slice(1) : word;
+  return w.replace(/[עהא]/g, 'א').replace(/[כקך]/g, 'ק').replace(/[בו]/g, 'ב').replace(/[טת]/g, 'ת').replace(/ס/g, 'ש').replace(/ם/g, 'מ').replace(/ן/g, 'נ').replace(/ף/g, 'פ').replace(/ץ/g, 'צ');
 }
 
 const NUMBER_START = '(?=\\d|אחד|אחת|שני|שתי|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)';
@@ -505,11 +530,17 @@ function localInterpretation(text: string, species: string[], locations: string[
   const t = text.trim().replace(/\s+/g, ' ');
   const open = t.match(OPEN_RE);
   if (open) {
-    // "תפתח תצפית בנחל תבור עם 2 נשרים": the birds after the place go in too
+    // "תפתח תצפית בנחל תבור עם 2 נשרים", "…במקום שאני נמצא ותרשום לי עקב עיטי":
+    // the place comes first, the birds after the joining words
     const rest = open[1] || '';
-    const birds = birdsFrom(rest, species);
-    const placePart = birds.length ? rest.split(/\s+(?:עם|ו?ראיתי|ויש)\s+/)[0] ?? '' : rest;
-    return { action: 'open', locationName: birds.length && placePart === rest ? '' : placeFrom(placePart, locations), entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '' };
+    const joined = rest.match(BIRDS_AFTER_RE);
+    const placePart = joined ? rest.slice(0, joined.index) : rest;
+    const birdPart = joined ? rest.slice(joined.index! + joined[0].length) : '';
+    let birds = birdsFrom(birdPart, species);
+    let place = placeFrom(placePart, locations);
+    // no joining word, but the whole rest is birds ("תפתח תצפית 2 נשרים")
+    if (!joined && !birds.length) { const all = birdsFrom(rest, species); if (all.length && !locations.some((l) => rest.includes(l))) { birds = all; place = ''; } }
+    return { action: 'open', locationName: place, entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '', ...(birdPart && !birds.length ? { unheard: birdPart } : {}) };
   }
   if (CLOSE_RE.test(t)) return { action: 'close', reply: '' };
   // birds: "תוסיף 2 נשרים", "ראיתי שלושה עגורים", or just "2 נשרים" —
@@ -524,7 +555,7 @@ function localInterpretation(text: string, species: string[], locations: string[
 /** `placeAsSaid`: open at the place name exactly as given (picked from the
  * suggestions, or "keep it as I said"). */
 export async function runCommand(text: string, opts: { placeAsSaid?: string } = {}): Promise<AssistantResult> {
-  const [species, locations, active] = await Promise.all([listRegionSpecies(), listLocationRows(), getActiveObservation()]);
+  const [species, locations, active] = await Promise.all([listRegionSpecies(), listLocationRows(), getActiveObservation(), loadPersonalCounts()]);
   const local = localInterpretation(text, species, locations.map((l) => l.name), active);
   if (local?.action === 'open' && opts.placeAsSaid != null) local.locationName = opts.placeAsSaid;
   else if (local?.action === 'open' && local.locationName && !locations.some((l) => l.name === local.locationName)) {
@@ -581,6 +612,7 @@ async function applyInterpretation(it: Interpretation, text: string, species: st
       const place = obs.locationName;
       lines.push(`נפתחה תצפית${place ? ` ב${place}` : ''} בשעה ${timeOf(obs.startTime!)}${obs.lat == null ? ' (בלי נקודת מיקום — לא התקבל GPS)' : ''}.`);
       if (added.length) lines.push(added.join(' · '));
+      if (it.unheard) lines.push(`לא זיהיתי ציפור ב"${it.unheard}" — אמרו את שמה שוב.`);
       // The Android app records its route right away (lib/active-tracking.ts).
       const tracking = await startRouteFor(obs);
       if (tracking === 'on') lines.push('המסלול מוקלט.');
