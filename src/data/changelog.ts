@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: 122,
+    date: '2026-12-24',
+    title: 'החלון הצף בלי הפס הכהה בתחתית',
+    items: [
+      'הפס הדק והכהה שנשאר בתחתית החלון הצף נעלם. החלון כולו בצבע הכרטיס.',
+    ],
+  },
+  {
     id: 121,
     date: '2026-12-24',
     title: 'החלון הצף בלי המסגרת הכהה, ולא נתקע על "רגע..."',

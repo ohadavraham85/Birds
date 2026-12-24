@@ -2931,7 +2931,9 @@ table.eq-table { min-width: 980px; }
 .sp-guide-sub { font-weight: 700; font-size: .86rem; margin: 8px 0 3px; }
 
 /* ---------- floating voice window (Android, over the home screen) ---------- */
-html.voice-float, html.voice-float body { background: transparent !important; overflow: hidden; }
+html.voice-float, html.voice-float body { background: #F6F3EB !important; overflow: hidden; }
+/* the window may be a few pixels taller than the card: that sliver is the card's colour (android rounds the corners) */
+html.voice-float[data-theme="dark"], html.voice-float[data-theme="dark"] body { background: #15231F !important; }
 html.voice-float body > *:not(#voice-float-root) { display: none !important; }
 html.voice-float, html.voice-float body { margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; zoom: 1 !important; }
 /* the window is exactly the card (android clips it to the rounded corners) */
