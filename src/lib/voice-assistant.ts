@@ -198,15 +198,21 @@ export function fmtDuration(minutes: number): string {
   return m ? `${h} ש׳ ${m} דק׳` : `${h} ש׳`;
 }
 
-function currentPosition(timeoutMs = 8000): Promise<{ lat: number; lng: number } | null> {
-  if (!('geolocation' in navigator)) return Promise.resolve(null);
+function getPosition(o: PositionOptions): Promise<{ lat: number; lng: number } | null> {
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60000 },
+      () => resolve(null), o,
     );
   });
+}
+
+/** Where the user is — fast: a recent fix the phone already has (up to 2
+ * minutes old) first, a fresh GPS fix only if there's none. */
+async function currentPosition(timeoutMs = 7000): Promise<{ lat: number; lng: number } | null> {
+  if (!('geolocation' in navigator)) return null;
+  return (await getPosition({ enableHighAccuracy: false, maximumAge: 120000, timeout: 1500 }))
+    ?? getPosition({ enableHighAccuracy: true, maximumAge: 30000, timeout: timeoutMs });
 }
 
 function speciesSummary(o: Observation): string {
@@ -267,17 +273,32 @@ async function placeHere(gps: { lat: number; lng: number }, locations: LocationR
     const d = metersBetween(gps, { lat: o.lat, lng: o.lng });
     if (d <= 1000 && (!best || d < best.d)) best = { name: o.locationName, d };
   }
-  if (best) return best.name;
+  return best?.name ?? '';
+}
+
+/** The locality from OpenStreetMap ("ליד כפר בלום"), or '' — slow, so run after opening. */
+async function mapPlaceName(gps: { lat: number; lng: number }): Promise<string> {
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 5000);
+    const t = setTimeout(() => ctrl.abort(), 6000);
     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=he&lat=${gps.lat}&lon=${gps.lng}`, { signal: ctrl.signal });
     clearTimeout(t);
     const a = ((await res.json()) as { address?: Record<string, string> }).address ?? {};
     const name = a.nature_reserve || a.park || a.village || a.hamlet || a.suburb || a.town || a.city || a.municipality || a.county || a.state;
     if (name) return `ליד ${name}`;
   } catch { /* offline, or the service didn't answer */ }
-  return `מיקום ${gps.lat.toFixed(4)}, ${gps.lng.toFixed(4)}`;
+  return '';
+}
+
+const HERE_NAME = 'מיקום נוכחי';
+
+/** An observation opened as "מיקום נוכחי" gets the map's place name once it arrives. */
+function nameFromMapLater(id: string, gps: { lat: number; lng: number }): void {
+  void mapPlaceName(gps).then(async (name) => {
+    if (!name) return;
+    const o = (await listObservations()).find((x) => x.id === id);
+    if (o && o.locationName === HERE_NAME) await saveObservation({ ...o, locationName: name, updatedAt: new Date().toISOString() });
+  }).catch(() => undefined);
 }
 
 async function openObservation(locationName: string, locations: LocationRow[]): Promise<Observation> {
@@ -285,8 +306,9 @@ async function openObservation(locationName: string, locations: LocationRow[]): 
   const gps = await currentPosition(10000);
   const saved = locations.find((l) => l.name === locationName && l.lat != null && l.lng != null);
   const point = gps ?? (saved ? { lat: saved.lat!, lng: saved.lng! } : null);
-  // "תפתח תצפית" with no place: name it after where the user stands
-  if (!locationName && gps) locationName = await placeHere(gps, locations);
+  // "תפתח תצפית" / "כאן": named after a known place where the user stands,
+  // or "מיקום נוכחי" now and the map's place name a moment later
+  if (!locationName && gps) locationName = (await placeHere(gps, locations)) || HERE_NAME;
   // in Tanzania a new observation is tagged "חו״ל" and "טנזניה"
   const tzTags = activeRegion() === 'tz' ? await ensureTanzaniaTags() : [];
   return {
@@ -389,13 +411,16 @@ async function answerQuestion(question: string, q: NonNullable<Interpretation['q
  * cases — handled right here, instantly and offline. Gemini is only asked
  * about the rest (questions, unusual phrasing). */
 
-const OPEN_RE = /(?:^|\s)(?:תפתח|פתח|לפתוח|תפתחי|פותח|פותחת|נפתח|תתחיל|התחל|להתחיל|מתחיל|מתחילה)\s+(?:לי\s+)?(?:את\s+)?(?:ה)?תצפית(?:\s+חדשה)?\s*(.*)$/;
+const OPEN_RE = /(?:^|\s)(?:תפתח|פתח|לפתוח|תפתחי|פותח|פותחת|נפתח|תתחיל|התחל|להתחיל|מתחיל|מתחילה)\s+(?:לי\s+)?(?:את\s+)?(?:ה)?(?:תצפית|מיקום|תצפית\s+חדשה|מיקום\s+חדש)(?:\s+חדשה|\s+חדש)?\s*(.*)$/;
+/** "כאן", "במקום הזה", "במיקום שלי", "איפה שאני נמצא" — where the user stands. */
+const HERE_RE = /^(?:ב|ל)?(?:כאן|פה|הנה|עכשיו|ה?מקום\s+(?:הזה|הנוכחי|שלי|שאני\s+נמצא(?:\s+בו)?)|ה?מיקום\s+(?:הזה|הנוכחי|שלי|שאני\s+נמצא(?:\s+בו)?)|ה?אזור\s+(?:הזה|הנוכחי)|איפה\s+ש?אני(?:\s+נמצא|\s+עומד)?|מה\s+שאני\s+נמצא)(?:\s+(?:עכשיו|כרגע|בבקשה))?$/;
 const CLOSE_RE = /(?:^|\s)(?:תסגור|סגור|לסגור|תסגרי|סוגר|סוגרת|סיימתי|סיים|לסיים|תסיים|סיום)(?:\s+(?:את\s+)?(?:ה)?תצפית)?\s*$/;
 
 /** "בנחל תבור" → "נחל תבור" (a known place wins as said). */
 function placeFrom(rest: string, locations: string[]): string {
-  const said = rest.replace(/[.,!?]+$/g, '').trim();
-  if (!said) return '';
+  const said = rest.replace(/[.,!?]+$/g, '').replace(/\s+(?:עכשיו|כרגע|בבקשה)$/, '').trim();
+  // "במקום הזה" / "כאן" — no name: the GPS names it
+  if (!said || HERE_RE.test(said)) return '';
   const known = [...locations].sort((a, b) => b.length - a.length).find((l) => said.includes(l));
   if (known) return known;
   const stripped = said.replace(/^(?:ב-?|באזור\s+|ליד\s+|של\s+|ב\s+)/, '').trim();
@@ -419,6 +444,23 @@ function speciesIn(chunk: string, species: string[]): string | undefined {
     if (parts.length && parts.every((p) => words.has(p)) && (!best || name.length > best.length)) best = name;
   }
   if (best) return best;
+  // a word or two mis-heard ("עגורים אפרים", "שקנאי מצוע"): each word of the
+  // name close enough to one said
+  const said = [...words].filter((w) => w.length >= 2);
+  let fuzzy: { name: string; d: number } | undefined;
+  for (const name of species) {
+    const parts = name.split(/[\s-]+/).map(stem).filter(Boolean);
+    if (!parts.length || parts.join('').length < 4) continue;
+    let total = 0;
+    let ok = true;
+    for (const p of parts) {
+      const d = Math.min(...said.map((w) => levenshtein(w, p)));
+      if (d > (p.length <= 4 ? 1 : 2)) { ok = false; break; }
+      total += d;
+    }
+    if (ok && total > 0 && (!fuzzy || total < fuzzy.d || (total === fuzzy.d && name.length > fuzzy.name.length))) fuzzy = { name, d: total };
+  }
+  if (fuzzy) return fuzzy.name;
   // just the first word ("נשר", "חסידות") — the species of that name most
   // reported in Israel ("נשר מקראי", "חסידה לבנה")
   let top: { name: string; n: number } | undefined;
@@ -517,7 +559,9 @@ async function applyInterpretation(it: Interpretation, text: string, species: st
 
   switch (it.action) {
     case 'open': {
-      const name = (it.locationName || '').trim();
+      const said = (it.locationName || '').trim();
+      // "במקום הזה", "כאן" (also as Gemini heard it) means where the user stands
+      const name = HERE_RE.test(said) || /(?:^|\s)(?:ה?מקום|ה?מיקום)\s+(?:הזה|הנוכחי|שלי)/.test(said) ? '' : said;
       const steps: typeof undoStack = [];
       const lines: string[] = [];
       if (active) {
@@ -529,6 +573,7 @@ async function applyInterpretation(it: Interpretation, text: string, species: st
       const obs = await openObservation(name, locations);
       const added = it.entries?.length ? applyEntries(obs.entries, it.entries, known) : [];
       await saveObservation(obs);
+      if (obs.locationName === HERE_NAME && obs.lat != null && obs.lng != null) nameFromMapLater(obs.id, { lat: obs.lat, lng: obs.lng });
       steps.push({ id: obs.id, before: null });
       undoStack = steps;
       const place = obs.locationName;

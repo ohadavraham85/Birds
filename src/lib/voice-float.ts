@@ -121,8 +121,8 @@ let choice: { said: string; options: string[]; command: string } | null = null;
 
 function fitWindow(): void {
   requestAnimationFrame(() => {
-    const card = root.querySelector<HTMLElement>('.vf-card');
-    if (card) void VoicePopup.floatResize({ height: Math.ceil(card.getBoundingClientRect().height) + 4 }).catch(() => undefined);
+    // the card plus the room left around it for its shadow
+    void VoicePopup.floatResize({ height: Math.ceil(root.offsetHeight) }).catch(() => undefined);
   });
 }
 
