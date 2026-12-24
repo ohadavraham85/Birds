@@ -49,8 +49,24 @@ public class VoiceFloatActivity extends BridgeActivity {
         lp.x = (screenWidth() - lp.width) / 2;
         lp.y = Math.round(screenHeight() * 0.42f);
         w.setAttributes(lp);
+        // nothing around the card may show: a see-through window, and the page
+        // itself clipped to the card's rounded corners
+        w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        w.getDecorView().setBackgroundColor(Color.TRANSPARENT);
         if (bridge != null && bridge.getWebView() != null) {
-            bridge.getWebView().setBackgroundColor(Color.TRANSPARENT);
+            android.view.View web = bridge.getWebView();
+            web.setBackgroundColor(Color.TRANSPARENT);
+            for (android.view.ViewParent p = web.getParent(); p instanceof android.view.View; p = p.getParent()) {
+                ((android.view.View) p).setBackgroundColor(Color.TRANSPARENT);
+            }
+            final float radius = dp(20);
+            web.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(android.view.View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+            web.setClipToOutline(true);
             // hidden until the page has drawn the assistant (first setContentHeight),
             // so the app's own screen never flashes in the little window
             bridge.getWebView().setVisibility(android.view.View.INVISIBLE);

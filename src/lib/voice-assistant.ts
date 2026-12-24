@@ -108,7 +108,9 @@ async function startRouteFor(o: Observation): Promise<'on' | 'denied' | 'off'> {
   if (!isNativeApp()) return 'off';
   const t = await import('./active-tracking');
   if (!t.autoTrackEnabled()) return 'off';
-  try { return (await t.startObservationTracking(o)) ? 'on' : 'denied'; } catch { return 'denied'; }
+  // never hold up the reply: a permission prompt or a slow GPS start reports later
+  const timeout = new Promise<'off'>((r) => setTimeout(() => r('off'), 4000));
+  try { return await Promise.race([t.startObservationTracking(o).then((ok) => (ok ? 'on' as const : 'denied' as const)), timeout]); } catch { return 'denied'; }
 }
 
 const SCHEMA = {

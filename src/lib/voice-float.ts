@@ -96,7 +96,7 @@ function render(): void {
         <button type="button" class="vf-mic${listening ? ' on' : ''}" id="vf-mic" ${busy ? 'disabled' : ''} aria-label="${listening ? 'עצירה' : 'דברו'}">${icon('mic')}</button>
         <div class="vf-mic-text">
           <b>${listening ? 'מקשיב...' : busy ? 'רגע...' : choice ? 'בחרו מקום, או אמרו שוב' : 'לחצו ודברו'}</b>
-          <span class="vf-soft${lastError && !listening ? ' vf-err' : ''}" id="vf-heard">${escapeHtml(lastReply && !listening ? lastReply.split('\n')[0]! : active ? HINTS_OPEN : HINTS_NONE)}</span>
+          <span class="vf-soft${lastError && !listening && !busy ? ' vf-err' : ''}" id="vf-heard">${escapeHtml(busy && pending ? `״${pending}״` : lastReply && !listening ? lastReply.split('\n')[0]! : active ? HINTS_OPEN : HINTS_NONE)}</span>
         </div>
         ${canUndo() && !listening ? '<button type="button" class="vf-chip" id="vf-undo" title="ביטול הפעולה האחרונה">ביטול</button>' : ''}
       </div>
@@ -132,12 +132,20 @@ async function reload(): Promise<void> {
   if (!isDictating()) render();
 }
 
+/** What was heard, shown while it's being carried out. */
+let pending = '';
+
 async function run(text: string, opts: { placeAsSaid?: string } = {}): Promise<void> {
   busy = true;
+  pending = text;
   
   render();
   try {
-    const r = await runCommand(text, opts);
+    // a stuck step (Gemini, GPS) must not leave the window on "רגע..." forever
+    const r = await Promise.race([
+      runCommand(text, opts),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('לקח יותר מדי זמן — נסו שוב')), 20000)),
+    ]);
     if (r.choosePlace) hapticRecordEnd(); else hapticDone();
     lastReply = r.reply;
     lastError = false;
@@ -145,6 +153,7 @@ async function run(text: string, opts: { placeAsSaid?: string } = {}): Promise<v
     choice = r.choosePlace ?? null;
     await refreshRoute();
     busy = false;
+    pending = '';
     render();
     // just opened — go straight on to the birds
     if (r.opened) setTimeout(() => listen(), 700);
@@ -153,6 +162,7 @@ async function run(text: string, opts: { placeAsSaid?: string } = {}): Promise<v
     lastReply = (err as Error).message || 'משהו השתבש.';
     lastError = true;
     busy = false;
+    pending = '';
     render();
   }
 }

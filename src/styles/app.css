@@ -2934,8 +2934,8 @@ table.eq-table { min-width: 980px; }
 html.voice-float, html.voice-float body { background: transparent !important; overflow: hidden; }
 html.voice-float body > *:not(#voice-float-root) { display: none !important; }
 html.voice-float, html.voice-float body { margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; zoom: 1 !important; }
-/* room around the card for its shadow; the window is sized to this */
-html.voice-float #voice-float-root { display: block; padding: 6px 6px 10px; }
+/* the window is exactly the card (android clips it to the rounded corners) */
+html.voice-float #voice-float-root { display: block; padding: 0; }
 html.voice-float .rec-bar { display: none !important; }
 
 
@@ -2951,7 +2951,7 @@ html.voice-float .rec-bar { display: none !important; }
 
 /* solid colours: over the home screen's wallpaper nothing may show through */
 .vf-card { --vf-bg: #F6F3EB; --vf-row: #E8EEE9; --vf-ink: #0D3226; --vf-soft: #55665E; --vf-line: rgba(13, 50, 38, .14);
-  background: var(--vf-bg); color: var(--vf-ink); border-radius: 20px; border: 1px solid var(--vf-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .28); overflow: hidden; padding: 0 12px 12px; font-size: .9rem; }
+  background: var(--vf-bg); color: var(--vf-ink); border-radius: 20px; overflow: hidden; padding: 0 12px 12px; font-size: .9rem; }
 :root[data-theme="dark"] .vf-card { --vf-bg: #15231F; --vf-row: #1F332C; --vf-ink: #F6F3EB; --vf-soft: #A9B8B0; --vf-line: rgba(246, 243, 235, .14); }
 .vf-card .vf-soft { color: var(--vf-soft); }
 .vf-card .btn { background: var(--vf-bg); color: var(--vf-ink); border-color: var(--vf-line); }
