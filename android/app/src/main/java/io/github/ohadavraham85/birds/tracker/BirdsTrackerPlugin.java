@@ -108,6 +108,14 @@ public class BirdsTrackerPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Every open observation in its own notification. */
+    @PluginMethod
+    public void showActiveList(PluginCall call) {
+        com.getcapacitor.JSArray items = call.getArray("items", new com.getcapacitor.JSArray());
+        LiveNotification.showList(getContext(), items);
+        call.resolve();
+    }
+
     @PluginMethod
     public void hideActive(PluginCall call) {
         LiveNotification.hideActive(getContext());

@@ -26,7 +26,7 @@ export function renderObservationTile(o: Observation, mode: 'square' | 'rect'): 
     ${starButtonHtml(o)}
     ${o.seqNo ? `<span class="obs-tile-seq" dir="ltr">#${o.seqNo}</span>` : ''}
     <div class="obs-tile-info">
-      <span class="obs-tile-headline">${escapeHtml(o.locationName || 'ללא מיקום')}</span>
+      <span class="obs-tile-headline">${o.status === 'active' ? '<span class="obs-open-badge">פתוחה</span> ' : ''}${escapeHtml(o.locationName || 'ללא מיקום')}</span>
       <span class="obs-tile-meta">${icon('clock')} ${fmtDateTimeWithWeekday(o.dateTime)}</span>
       ${mode === 'rect' && coords ? `<span class="obs-tile-meta" dir="ltr">${icon('compass')} ${coords}</span>` : ''}
       ${mode === 'rect' && o.tags?.length ? `<div class="tag-badge-row">${tagBadgesHtml(o.tags, 'obs-tile-badge')}</div>` : ''}

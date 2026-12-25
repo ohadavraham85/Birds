@@ -6,6 +6,7 @@
  * through a tiny native plugin ("BirdsWidgets"), whenever the data changes
  * and when the app goes to the background. Nothing here runs in a browser. */
 
+import { listDrafts } from './draft';
 import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './native';
 import { entriesOf, entryImages } from './observation';
@@ -47,7 +48,7 @@ export interface WidgetSnapshot {
   active: { id: string; title: string; subtitle: string; species: string } | null;
   bird: { name: string; en: string; line: string } | null;
   /** "התצפיות שלי" — newest first; an ongoing one is marked. */
-  observations: { id: string; title: string; when: string; species: string; active: boolean }[];
+  observations: { id: string; title: string; when: string; species: string; active: boolean; draft?: boolean; link?: string }[];
   /** "רשימת המינים" — the species seen, most recently seen first, then the
    * rest of the list. */
   speciesList: { name: string; label: string; en: string; badge: string; seen: boolean; status: SpeciesTag; statusLabel: string; target: boolean }[];
@@ -207,10 +208,22 @@ export async function buildWidgetSnapshot(): Promise<{ snapshot: WidgetSnapshot;
       en: activeRegion() === 'tz' ? speciesTitle(birdName, getSpeciesDetail(birdName).en).secondary : getSpeciesDetail(birdName).en,
       line: birdSeen ? `נצפה ${birdSeen === 1 ? 'פעם אחת' : `${birdSeen} פעמים`}` : 'עוד לא נצפה',
     } : null,
-    observations: [...input.observations]
-      .sort((a, b) => (a.status === 'active') !== (b.status === 'active') ? (a.status === 'active' ? -1 : 1) : (a.dateTime < b.dateTime ? 1 : -1))
-      .slice(0, 60)
-      .map((o) => ({ id: o.id, title: o.locationName || 'ללא מיקום', when: o.status === 'active' ? `פעילה · מ-${time(o.startTime || o.dateTime)}` : whenLabel(o.dateTime), species: speciesLine(o, 3), active: o.status === 'active' })),
+    // unsaved ones from the form first, then the open ones, then the rest
+    observations: [
+      ...listDrafts().map((d) => {
+        const sp = d.fields.entries.filter((e) => e.species);
+        return {
+          id: `draft:${d.id}`, title: d.fields.location || 'ללא מיקום',
+          when: `לא נשמרה · מ-${time(d.fields.dateTime || d.savedAt)}`,
+          species: sp.length ? sp.slice(0, 3).map((e) => (e.quantity > 1 ? `${e.species} ×${e.quantity}` : e.species)).join(', ') + (sp.length > 3 ? ` ועוד ${sp.length - 3}` : '') : 'עדיין אין מינים',
+          active: false, draft: true, link: `birds://draft?id=${encodeURIComponent(d.id)}`,
+        };
+      }),
+      ...[...input.observations]
+        .sort((a, b) => (a.status === 'active') !== (b.status === 'active') ? (a.status === 'active' ? -1 : 1) : (a.dateTime < b.dateTime ? 1 : -1))
+        .slice(0, 60)
+        .map((o) => ({ id: o.id, title: o.locationName || 'ללא מיקום', when: o.status === 'active' ? `פעילה · מ-${time(o.startTime || o.dateTime)}` : whenLabel(o.dateTime), species: speciesLine(o, 3), active: o.status === 'active' })),
+    ],
     speciesList: speciesListFor(sets.all, seen, input.manualTags, input.targets),
     speciesStatusCounts: { all: 0, seen: 0, unseen: 0, target: 0, lifer: 0 },
     speciesCount: `${sets.seen.length} מתוך ${sets.all.length}`,
@@ -293,5 +306,6 @@ export function startWidgetSync(): void {
   };
   schedule(500);
   onDataChanged(() => schedule());
+  window.addEventListener('birds:drafts-changed', () => schedule());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') schedule(0); });
 }

@@ -76,9 +76,11 @@ public class ListWidgetService extends RemoteViewsService {
                     r.title = o.optString("title");
                     r.extra = o.optString("when");
                     r.sub = o.optString("species");
-                    r.highlight = o.optBoolean("active");
-                    if (r.highlight) { r.status = "active"; r.statusLabel = "פעילה"; }
-                    r.link = "birds://observation?id=" + BaseWidget.enc(o.optString("id"));
+                    r.highlight = o.optBoolean("active") || o.optBoolean("draft");
+                    if (o.optBoolean("draft")) { r.status = "draft"; r.statusLabel = "לא נשמרה"; }
+                    else if (r.highlight) { r.status = "active"; r.statusLabel = "פעילה"; }
+                    // an unsaved one from the form opens back in the form
+                    r.link = o.has("link") ? o.optString("link") : "birds://observation?id=" + BaseWidget.enc(o.optString("id"));
                     rows.add(r);
                 }
             }
@@ -93,6 +95,7 @@ public class ListWidgetService extends RemoteViewsService {
             if (position >= rows.size()) return v;
             Row r = rows.get(position);
             int mark = "active".equals(r.status) ? 0xff2e7d32
+                : "draft".equals(r.status) ? 0xffe0661b
                 : r.status != null ? BaseWidget.statusColor(r.status, theme) : theme.accent;
             v.setInt(R.id.row_bg, "setColorFilter", BaseWidget.blend(theme.card, mark, r.highlight ? 0.2f : 0.1f));
             v.setInt(R.id.row_stripe, "setColorFilter", mark);

@@ -3037,3 +3037,5 @@ html.voice-float .rec-bar { display: none !important; }
   font-size: .95rem; font-weight: 800; text-align: center; background: var(--ink-soft); color: #fff; }
 .qd-pop-delta.up { background: #2e7d32; }
 .qd-pop-delta.down { background: #c62828; }
+/* an open (ongoing) observation in the journal */
+.obs-open-badge { display: inline-block; vertical-align: middle; font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #2e7d32; color: #fff; }

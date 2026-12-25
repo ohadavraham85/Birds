@@ -111,22 +111,79 @@ final class LiveNotification {
         activePrefs(c).edit().clear().apply();
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.cancel(ACTIVE_ID);
+        showList(c, new org.json.JSONArray());
+    }
+
+    /* ---------- several open observations: one notification each ---------- */
+
+    /** A stable notification id per observation (or unsaved form). */
+    static int idFor(String obsId) {
+        return 1100 + (obsId.hashCode() & 0x3fff);
+    }
+
+    static SharedPreferences listPrefs(Context c) {
+        return c.getSharedPreferences("birds_live_list", Context.MODE_PRIVATE);
+    }
+
+    /** Shows each open observation in its own notification (items: obsId, title,
+     * text, chip, since), removes the ones no longer open, and remembers them
+     * so a swiped-away one comes back while it's still open. */
+    static void showList(Context c, org.json.JSONArray items) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        // the single notification is replaced by the list
+        nm.cancel(ACTIVE_ID);
+        activePrefs(c).edit().clear().apply();
+        SharedPreferences p = listPrefs(c);
+        java.util.Set<String> before = new java.util.HashSet<>();
+        try {
+            org.json.JSONArray old = new org.json.JSONArray(p.getString("items", "[]"));
+            for (int i = 0; i < old.length(); i++) before.add(old.getJSONObject(i).optString("obsId"));
+        } catch (org.json.JSONException ignored) { }
+        java.util.Set<String> now = new java.util.HashSet<>();
+        for (int i = 0; i < items.length(); i++) {
+            org.json.JSONObject o = items.optJSONObject(i);
+            if (o == null) continue;
+            String obsId = o.optString("obsId");
+            now.add(obsId);
+            nm.notify(idFor(obsId), active(c, obsId, o.optString("title"), o.optString("text"), o.optString("chip", "תצפית"),
+                o.optLong("since", System.currentTimeMillis())));
+        }
+        for (String gone : before) if (!now.contains(gone)) nm.cancel(idFor(gone));
+        p.edit().putString("items", items.toString()).apply();
+    }
+
+    /** A swiped-away notification of the list, put back. */
+    static void reshowListItem(Context c, String obsId) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        try {
+            org.json.JSONArray items = new org.json.JSONArray(listPrefs(c).getString("items", "[]"));
+            for (int i = 0; i < items.length(); i++) {
+                org.json.JSONObject o = items.getJSONObject(i);
+                if (!obsId.equals(o.optString("obsId"))) continue;
+                nm.notify(idFor(obsId), active(c, obsId, o.optString("title"), o.optString("text"), o.optString("chip", "תצפית"),
+                    o.optLong("since", System.currentTimeMillis())));
+            }
+        } catch (org.json.JSONException ignored) { }
     }
 
     /** The open observation, no route recorded. */
     static Notification active(Context c, String obsId, String title, String text, String chip, long since) {
+        // each open observation has its own notification: its own swipe-back
+        String what = "active:" + obsId;
         if (obsId.startsWith("draft:")) {
             // an observation left unsaved in the form: a tap (or the button) goes back to it
             String d = Uri.encode(obsId.substring(6));
             return builder(c, title, text, text, chip, since)
-                .setDeleteIntent(reshow(c, "active"))
+                .setDeleteIntent(reshow(c, what))
                 .setContentIntent(link(c, 11, "birds://draft?id=" + d))
                 .addAction(0, "המשך התצפית", link(c, 15, "birds://draft?id=" + d))
                 .build();
         }
         String id = Uri.encode(obsId);
         return builder(c, title, text, text, chip, since)
-            .setDeleteIntent(reshow(c, "active"))
+            .setDeleteIntent(reshow(c, what))
             .setContentIntent(link(c, 11, "birds://observation?id=" + id))
             .addAction(0, "הוספה בקול", link(c, 12, "birds://voice"))
             .addAction(0, "הקלטת מסלול", link(c, 13, "birds://track?id=" + id))

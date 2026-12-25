@@ -32,6 +32,8 @@ const BirdsTracker = registerPlugin<{
   diagnostics(): Promise<TrackerDiagnostics>;
   openSettings(o: { what: PhoneSettingsPage }): Promise<void>;
   showActive(o: { obsId: string; title: string; text: string; chip: string; since: number }): Promise<void>;
+  /** Every open observation in its own notification (app version 8+). */
+  showActiveList(o: { items: { obsId: string; title: string; text: string; chip: string; since: number }[] }): Promise<void>;
   hideActive(): Promise<void>;
   checkPermissions(): Promise<Perms>;
   requestPermissions(o?: { permissions: ('location' | 'notifications')[] }): Promise<Perms>;
@@ -59,6 +61,7 @@ export type PhoneSettingsPage = 'notifications' | 'battery' | 'alarms' | 'promot
 
 /** The open observation's notification while no route is recorded. */
 export const showActiveNotification = (o: { obsId: string; title: string; text: string; chip: string; since: number }): Promise<void> => BirdsTracker.showActive(o);
+export const showActiveNotifications = (items: { obsId: string; title: string; text: string; chip: string; since: number }[]): Promise<void> => BirdsTracker.showActiveList({ items });
 export const hideActiveNotification = (): Promise<void> => BirdsTracker.hideActive();
 /** Notification ids: the open observation, and the route recording. */
 export const ACTIVE_NOTIFICATION_ID = 1001;

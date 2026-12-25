@@ -21,6 +21,14 @@ public class ReshowReceiver extends BroadcastReceiver {
             }
             return;
         }
+        String what = intent.getStringExtra("what");
+        if (what != null && what.startsWith("active:")) {
+            String listed = what.substring(7);
+            // one of several open observations — or the single one
+            LiveNotification.reshowListItem(c, listed);
+            SharedPreferences single = LiveNotification.activePrefs(c);
+            if (!listed.equals(single.getString("obsId", null))) return;
+        }
         SharedPreferences p = LiveNotification.activePrefs(c);
         String obsId = p.getString("obsId", null);
         if (obsId == null) return;

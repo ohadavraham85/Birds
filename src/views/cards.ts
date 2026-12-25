@@ -18,6 +18,7 @@ import { icon, geminiIcon } from '../lib/icons';
 import { viewModeToggleHtml, wireViewModeToggle, syncViewModeToggle, type ViewDisplayMode } from '../lib/view-mode';
 import { toolsToggleHtml, wireToolsToggle, markToolsFiltered } from '../lib/view-tools';
 import { openVoiceAssistant, voiceAssistantBarHtml } from '../lib/voice-assistant-modal';
+import { draftBannersHtml, handleDraftBannerClick } from '../lib/draft-banners';
 import { qs, input, select } from '../lib/dom';
 import { navigate } from '../main';
 import * as calendarPanel from './calendar';
@@ -88,6 +89,7 @@ export function init(el: HTMLElement): void {
       <button type="button" class="btn btn-icon view-tool" id="j-series-btn" title="ספריית מעקבים" aria-label="ספריית מעקבים">${icon('target')}</button>
       <button type="button" class="btn btn-icon view-tool" data-voice-assistant title="עוזר קולי" aria-label="עוזר קולי">${geminiIcon()}</button>
     </div>
+    <div id="j-drafts"></div>
     <div id="j-va-bar"></div>
     <div class="bulk-toolbar" id="j-bulk-toolbar" hidden>
       <span id="j-bulk-count"></span>
@@ -110,6 +112,8 @@ export function init(el: HTMLElement): void {
   qs(container, '#j-calendar-toggle').addEventListener('click', () => { calendarMode = !calendarMode; render(); });
   qs(container, '#j-series-btn').addEventListener('click', () => navigate('series'));
   container.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-voice-assistant]')) openVoiceAssistant(); });
+  container.addEventListener('click', (e) => { handleDraftBannerClick(e.target as HTMLElement, render); });
+  window.addEventListener('birds:drafts-changed', () => { if (container.offsetParent) render(); });
   input(container, '#j-q').addEventListener('input', (e) => { query = (e.target as HTMLInputElement).value; render(); });
   select(container, '#j-group').addEventListener('change', (e) => {
     groupBy = (e.target as HTMLSelectElement).value as GroupMode;
@@ -367,7 +371,11 @@ function groupsOf(list: Observation[]): Map<string, { label: string; items: Obse
 }
 
 function render(): void {
-  qs(container, '#j-va-bar').innerHTML = voiceAssistantBarHtml(observations.find((o) => o.status === 'active'), false);
+  // open ones on top: unsaved ones from the form, then the ongoing one
+  qs(container, '#j-drafts').innerHTML = draftBannersHtml();
+  const open = observations.filter((o) => o.status === 'active' && !o.deleted)
+    .sort((a, b) => ((a.startTime || a.dateTime) < (b.startTime || b.dateTime) ? 1 : -1));
+  qs(container, '#j-va-bar').innerHTML = voiceAssistantBarHtml(open[0], false);
   const calendarToggle = qs(container, '#j-calendar-toggle');
   calendarToggle.classList.toggle('active', calendarMode);
   // In the calendar the search row is gone, so this is the only way back to
@@ -670,7 +678,7 @@ function tableRowHtml(o: Observation): string {
       <td class="num col-seq">${o.seqNo ? `#${o.seqNo}` : ''}</td>
       <td class="num">${fmtDateTimeCompact(o.dateTime)}</td>
       <td class="species-cell"><strong>${escapeHtml(speciesLabel(o))}</strong> <span class="species-qty">× ${totalQuantity(o)}</span></td>
-      <td class="location-cell">${escapeHtml(o.locationName || '')}${coordInd}</td>
+      <td class="location-cell">${o.status === 'active' ? '<span class="obs-open-badge">פתוחה</span> ' : ''}${escapeHtml(o.locationName || '')}${coordInd}</td>
       <td>${o.tags.length ? tagBadgesHtml(o.tags) : ''}</td>
       <td class="col-observers">${o.observers?.length ? escapeHtml(o.observers.join(', ')) : ''}</td>
       <td class="col-media">${mediaCell}</td>

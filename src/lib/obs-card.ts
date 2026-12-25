@@ -87,7 +87,7 @@ function headMetaHtml(o: Observation, collapsible = true, withThumb = false): st
       <div class="card-place">
         ${url
           ? `<a href="${url}" target="_blank" rel="noopener" class="place-link">${icon('pin')} ${escapeHtml(o.locationName || 'מיקום')}</a>`
-          : `<span>${icon('pin')} ${escapeHtml(o.locationName || '—')}</span>`}
+          : `<span>${icon('pin')} ${escapeHtml(o.locationName || '—')}</span>`}${o.status === 'active' ? ' <span class="obs-open-badge">פתוחה</span>' : ''}
       </div>
       ${withThumb ? '' : starButtonHtml(o)}
     </div>

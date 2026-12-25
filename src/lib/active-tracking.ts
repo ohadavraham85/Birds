@@ -14,7 +14,7 @@ import { closeAtOf, hhmm } from './auto-close';
 import { entriesOf } from './observation';
 import { classify, totalDistanceMeters } from './gps-track';
 import { renderTrackPreview } from './track-preview';
-import { startTracker, stopTracker, clearTracker, trackerStatus, updateTracker, showActiveNotification, hideActiveNotification, type TrackerState } from './tracker';
+import { startTracker, stopTracker, clearTracker, trackerStatus, updateTracker, showActiveNotification, showActiveNotifications, hideActiveNotification, type TrackerState } from './tracker';
 import type { Observation, TrackPoint } from '../types';
 
 /** The form's recording and the Settings test aren't an observation's route. */
@@ -159,7 +159,11 @@ export function refreshActiveObservation(): Promise<void> {
     // the form recording its route has its own notification
     const formRecording = st.running && isSpecialId(st.obsId);
     const items = [...actives.filter((a) => a !== recorded).map(itemOf), ...(formRecording ? [] : openDrafts())];
-    if (!items.length) {
+    // each open observation in its own notification (older installs: one listing them all)
+    const separate = await showActiveNotifications(items).then(() => true, () => false);
+    if (separate) {
+      // done
+    } else if (!items.length) {
       await hideActiveNotification().catch(() => undefined);
     } else if (items.length === 1) {
       await showActiveNotification(items[0]!).catch(() => undefined);

@@ -13,9 +13,9 @@ import { generalGroupOf, NO_GROUP } from '../data/species-groups';
 import { speciesNames, speciesLabel, entriesOf, entryImages } from '../lib/observation';
 import { getImageObjectUrl } from '../lib/media';
 import { escapeHtml } from '../lib/markdown';
+import { draftBannersHtml, handleDraftBannerClick } from '../lib/draft-banners';
 import { fmtDateTime, showModal, toast } from '../lib/ui';
 import { icon, type IconName } from '../lib/icons';
-import { listDrafts, clearDraft } from '../lib/draft';
 import { openVoiceAssistant, voiceAssistantBarHtml } from '../lib/voice-assistant-modal';
 import { qs, input } from '../lib/dom';
 import { navigate } from '../main';
@@ -952,27 +952,7 @@ function donut(kind: BreakdownKind, rows: [string, number][], unit: string): str
  * it survives that. Several can be open at once (e.g. two birds logged one
  * after another without saving the first), each listed and resumable on its
  * own. See lib/draft.ts and views/form.ts's draft auto-save. */
-function draftBannerHtml(): string {
-  const drafts = listDrafts();
-  if (!drafts.length) return '';
-  return drafts.map((draft) => {
-    const time = new Date(draft.savedAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const speciesCount = draft.fields.entries.filter((e) => e.species).length;
-    const trackNote = draft.track && draft.track.points.length >= 2 ? ` · מסלול GPS (${draft.track.points.length} נקודות)` : '';
-    const title = draft.editId ? 'עריכת תצפית פתוחה שלא נשמרה' : 'תצפית פתוחה שלא נשמרה';
-    return `
-      <div class="draft-banner">
-        <div class="draft-banner-text">
-          <b>${icon('alert')} ${title}</b>
-          <span>מ-${escapeHtml(time)}${speciesCount ? ` · ${speciesCount} מינים` : ''}${trackNote}</span>
-        </div>
-        <div class="draft-banner-actions">
-          <button type="button" class="btn btn-sm btn-primary" data-draft-action="resume" data-draft-id="${escapeHtml(draft.id)}" data-draft-edit-id="${draft.editId ? escapeHtml(draft.editId) : ''}">המשך</button>
-          <button type="button" class="btn btn-sm" data-draft-action="discard" data-draft-id="${escapeHtml(draft.id)}">מחק</button>
-        </div>
-      </div>`;
-  }).join('');
-}
+const draftBannerHtml = draftBannersHtml;
 
 /** The home screen shows only what's needed day to day; every chart and
  * breakdown is one tap away, in "סטטיסטיקה מלאה" (the old dashboard). */
@@ -1231,15 +1211,7 @@ function onClick(e: Event): void {
   const monthValueBtn = target.closest<HTMLElement>('.goal-legend-value-btn');
   if (monthValueBtn) { startEditMonthGoal(monthValueBtn); return; }
 
-  const draftAction = target.closest<HTMLElement>('[data-draft-action]');
-  if (draftAction) {
-    const draftId = draftAction.dataset.draftId!;
-    if (draftAction.dataset.draftAction === 'resume') {
-      const editId = draftAction.dataset.draftEditId;
-      navigate('form', editId ? { editId, resumeDraft: true, resumeDraftId: draftId } : { resumeDraft: true, resumeDraftId: draftId });
-    } else { clearDraft(draftId); render(); }
-    return;
-  }
+  if (handleDraftBannerClick(target, render)) return;
 
   const bod = target.closest<HTMLElement>('#bod-card');
   if (bod) { navigate('species', { species: bod.dataset.name! }); return; }
