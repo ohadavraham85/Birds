@@ -3024,15 +3024,17 @@ html.voice-float .rec-bar { display: none !important; }
 
 /* the enlarged dial above the finger while dragging */
 .qty-dial.turning { transform: scale(1.12); transition: transform .12s ease-out; z-index: 2; }
-.qd-pop { position: fixed; z-index: 9999; width: 118px; height: 196px; border-radius: 22px; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+.qd-pop { position: fixed; z-index: 9999; width: 118px; height: 200px; border-radius: 22px; pointer-events: none;
   background: var(--card); color: var(--ink); border: 2px solid var(--highlight, #E69526);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .3); animation: qd-pop-in .14s ease-out; font-variant-numeric: tabular-nums; }
 @keyframes qd-pop-in { from { transform: scale(.6); opacity: 0; } }
-.qd-pop-far { font-size: .95rem; opacity: .3; line-height: 1.2; min-height: 1.2em; }
-.qd-pop-near { font-size: 1.25rem; opacity: .55; line-height: 1.2; min-height: 1.2em; }
-.qd-pop-cur { font-size: 2.6rem; font-weight: 800; line-height: 1.1; padding: 2px 18px; border-top: 2px solid var(--line); border-bottom: 2px solid var(--line); }
-.qd-pop-delta { position: absolute; top: -12px; inset-inline-end: -10px; min-width: 44px; padding: 3px 8px; border-radius: 999px;
+.qd-pop-window { position: absolute; inset: 0; overflow: hidden; border-radius: 20px; }
+/* the middle band (the current number) between two lines */
+.qd-pop-window::before { content: ''; position: absolute; left: 10px; right: 10px; top: calc(50% - 21px); height: 42px; border-top: 2px solid var(--line); border-bottom: 2px solid var(--line); }
+/* 9 rows of 42px, centred: the middle (5th) row sits in the band */
+.qd-reel { position: absolute; left: 0; right: 0; top: calc(50% - 189px); display: flex; flex-direction: column; will-change: transform; }
+.qd-reel-n { height: 42px; display: flex; align-items: center; justify-content: center; font-size: 2.1rem; font-weight: 800; line-height: 1; }
+.qd-pop-delta { position: absolute; z-index: 1; top: -12px; inset-inline-end: -10px; min-width: 44px; padding: 3px 8px; border-radius: 999px;
   font-size: .95rem; font-weight: 800; text-align: center; background: var(--ink-soft); color: #fff; }
 .qd-pop-delta.up { background: #2e7d32; }
 .qd-pop-delta.down { background: #c62828; }

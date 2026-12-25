@@ -133,38 +133,53 @@ function dropReportPin(species: string, kind: TrackReportPin['kind'], count?: nu
  * schema change — this only toggles which of the number input vs. the
  * label is shown. */
 /* ---------- the quantity dial ----------
- * Instead of − / +: hold the number and drag up (more) or down (less), like
- * a picker wheel. Each step buzzes, and the steps are paced (at most one per
- * 90 ms, one per 22 px of drag), so a fast swipe can't run the count up by a
- * hundred by mistake. A short tap opens the number for typing. */
-const DIAL_STEP_PX = 22;
-const DIAL_MIN_MS = 90;
+ * Instead of − / +: hold the number and drag up (more) or down (less). While
+ * dragging, an enlarged reel above the finger moves smoothly with it (not in
+ * jumps), each number crossing the middle buzzes, and a tag shows how much
+ * was added since the press. One number per 28 px of drag keeps it
+ * controllable — a swipe can't run the count up by a hundred by mistake.
+ * A short tap opens the number for typing. */
+const DIAL_STEP_PX = 28;
+const REEL_ROW = 42;
 
-/** The enlarged dial shown above the finger while dragging (the finger hides the real one). */
-function dialPopup(dial: HTMLElement): { update: (v: number, start: number) => void; remove: () => void } {
+/** The enlarged reel shown above the finger while dragging (the finger hides the real dial). */
+function dialPopup(dial: HTMLElement): { update: (v: number, start: number, frac: number) => void; remove: () => void } {
   const pop = document.createElement('div');
   pop.className = 'qd-pop';
   pop.setAttribute('aria-hidden', 'true');
+  pop.innerHTML = '<span class="qd-pop-delta" dir="ltr"></span><div class="qd-pop-window"><div class="qd-reel"></div></div>';
   document.body.appendChild(pop);
   // positions on screen are in zoomed pixels; the popup's own CSS pixels get zoomed too
   const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
   const b = dial.getBoundingClientRect();
   const r = { left: b.left / z, top: b.top / z, bottom: b.bottom / z, width: b.width / z };
   const W = 118;
-  const H = 196;
+  const H = 200;
   pop.style.left = `${Math.max(8, Math.min(window.innerWidth / z - W - 8, r.left + r.width / 2 - W / 2))}px`;
   // above the dial, or below it when there's no room above
   pop.style.top = `${r.top - H - 14 >= 8 ? r.top - H - 14 : r.bottom + 14}px`;
-  const update = (v: number, start: number): void => {
+  const reel = pop.querySelector<HTMLElement>('.qd-reel')!;
+  const delta = pop.querySelector<HTMLElement>('.qd-pop-delta')!;
+  let built = -1;
+  const update = (v: number, start: number, frac: number): void => {
+    if (built !== v) {
+      built = v;
+      // v+4 at the top … v-4 at the bottom; the reel's middle row is v
+      let html = '';
+      for (let k = 4; k >= -4; k--) html += `<span class="qd-reel-n" data-k="${k}">${v + k >= 0 ? (v + k === 0 ? 'נוכח' : v + k) : ''}</span>`;
+      reel.innerHTML = html;
+    }
+    // dragging up brings the next number down into the middle, smoothly
+    const shift = frac * REEL_ROW;
+    reel.style.transform = `translateY(${shift}px)`;
+    reel.querySelectorAll<HTMLElement>('.qd-reel-n').forEach((el) => {
+      const dist = Math.abs(Number(el.dataset.k) - frac);
+      el.style.opacity = String(Math.max(0.12, 1 - dist * 0.32));
+      el.style.transform = `scale(${Math.max(0.55, 1 - dist * 0.22)})`;
+    });
     const d = v - start;
-    const n = (x: number): string => (x >= 0 ? String(x) : '');
-    pop.innerHTML = `
-      <span class="qd-pop-delta${d > 0 ? ' up' : d < 0 ? ' down' : ''}" dir="ltr">${d > 0 ? `+${d}` : d < 0 ? String(d) : '±0'}</span>
-      <span class="qd-pop-far">${n(v + 2)}</span>
-      <span class="qd-pop-near">${n(v + 1)}</span>
-      <span class="qd-pop-cur">${v === 0 ? 'נוכח' : v}</span>
-      <span class="qd-pop-near">${n(v - 1)}</span>
-      <span class="qd-pop-far">${n(v - 2)}</span>`;
+    delta.textContent = d > 0 ? `+${d}` : d < 0 ? String(d) : '±0';
+    delta.className = `qd-pop-delta${d > 0 ? ' up' : d < 0 ? ' down' : ''}`;
   };
   return { update, remove: () => pop.remove() };
 }
@@ -188,33 +203,31 @@ function wireQtyDial(dial: HTMLElement, input: HTMLInputElement, onChange: () =>
     const startT = Date.now();
     const startV = value();
     let moved = false;
-    let lastStepAt = 0;
     let shown = startV;
     dial.setPointerCapture(e.pointerId);
     dial.classList.add('turning');
-    // the enlarged dial appears once it's clear this is a drag, not a tap
+    // the enlarged reel appears once it's clear this is a drag, not a tap
     let pop: ReturnType<typeof dialPopup> | null = null;
-    const popTimer = setTimeout(() => { if (!pop) { pop = dialPopup(dial); pop.update(shown, startV); } }, 160);
+    const popTimer = setTimeout(() => { if (!pop) { pop = dialPopup(dial); pop.update(shown, startV, 0); } }, 160);
     const move = (ev: PointerEvent): void => {
       const dy = startY - ev.clientY; // up = more
       if (Math.abs(dy) > 6) {
         moved = true;
-        if (!pop) { pop = dialPopup(dial); pop.update(shown, startV); }
+        if (!pop) pop = dialPopup(dial);
       }
-      const target = Math.max(0, startV + Math.trunc(dy / DIAL_STEP_PX));
-      if (target === shown) return;
-      const now = Date.now();
-      if (now - lastStepAt < DIAL_MIN_MS) return; // paced: one step at a time
-      lastStepAt = now;
-      shown += target > shown ? 1 : -1;
-      input.value = String(shown);
-      haptic(10);
-      onChange();
-      paint();
-      pop?.update(shown, startV);
-      dial.classList.remove('up', 'down');
-      void dial.offsetWidth;
-      dial.classList.add(target > startV ? 'up' : 'down');
+      const exact = dy / DIAL_STEP_PX;
+      let target = startV + Math.floor(exact);
+      let frac = exact - Math.floor(exact);
+      if (target < 0) { target = 0; frac = 0; } // nothing below "נוכח"
+      if (target !== shown) {
+        const steps = Math.abs(target - shown);
+        shown = target;
+        input.value = String(shown);
+        for (let k = 0; k < Math.min(steps, 3); k++) setTimeout(() => haptic(10), k * 35);
+        onChange();
+        paint();
+      }
+      pop?.update(shown, startV, frac);
     };
     const end = (): void => {
       clearTimeout(popTimer);
@@ -223,7 +236,7 @@ function wireQtyDial(dial: HTMLElement, input: HTMLInputElement, onChange: () =>
       dial.removeEventListener('pointermove', move);
       dial.removeEventListener('pointerup', end);
       dial.removeEventListener('pointercancel', end);
-      dial.classList.remove('turning', 'up', 'down');
+      dial.classList.remove('turning');
       if (!moved && Date.now() - startT < 400) {
         // a tap: type the number
         input.readOnly = false;
