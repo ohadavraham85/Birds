@@ -723,15 +723,14 @@ textarea { min-height: 130px; resize: vertical; white-space: pre-wrap; line-heig
 .sp-entry-second .sp-note { flex: 1; min-width: 0; font-size: .9rem; }
 
 /* the quantity dial: hold and drag up / down (lib: wireQtyDial in views/form.ts) */
-.qty-dial { position: relative; flex-shrink: 0; width: 58px; height: 74px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 5px 0;
+.qty-dial { position: relative; flex-shrink: 0; width: 46px; height: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0;
   border-radius: 14px; border: 1px solid var(--line); background: var(--card); touch-action: none; user-select: none; cursor: ns-resize; overflow: hidden; }
-.qty-dial .sp-qty { width: 100%; text-align: center; border: 0; background: transparent; font-size: 1.15rem; font-weight: 700; padding: 0; color: var(--ink); -moz-appearance: textfield; }
+.qty-dial .sp-qty { width: 100%; text-align: center; border: 0; background: transparent; font-size: 1rem; font-weight: 700; padding: 0; color: var(--ink); -moz-appearance: textfield; }
 .qty-dial .sp-qty::-webkit-inner-spin-button, .qty-dial .sp-qty::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .qty-dial .sp-qty[readonly] { pointer-events: none; caret-color: transparent; }
-.qty-dial .qd-side { font-size: .74rem; line-height: 1; color: var(--ink-soft); opacity: .55; min-height: .74rem; }
-/* picker-style lines above and below the current number, with room around it */
-.qty-dial .sp-qty, .qty-dial .qty-present-label { border-top: 1px solid var(--line) !important; border-bottom: 1px solid var(--line) !important; padding: 4px 0 !important; line-height: 1.2; }
-.qty-dial .qty-present-label { width: 100%; border-radius: 0; text-align: center; }
+/* only the current number in the row — the reel shows while dragging */
+.qty-dial .qd-side { display: none; }
+.qty-dial .qty-present-label { width: 100%; border-radius: 0; text-align: center; padding: 0 !important; background: none; }
 .qty-dial.turning { border-color: var(--highlight, var(--accent-700)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--highlight, #E69526) 25%, transparent); }
 .qty-dial.up .sp-qty { animation: qd-up .12s ease-out; }
 .qty-dial.down .sp-qty { animation: qd-down .12s ease-out; }
@@ -3020,7 +3019,7 @@ html.voice-float .rec-bar { display: none !important; }
 .vf-undo { width: 100%; margin-top: 6px; }
 .home-other-open { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, #f59e0b 14%, var(--card)); border: 1px solid color-mix(in srgb, #f59e0b 40%, transparent); font-size: .88rem; }
 .home-other-open .icon { width: 16px; height: 16px; color: #b45309; }
-.qty-dial .sp-qty { border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; box-shadow: none !important; }
+.qty-dial .sp-qty { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; line-height: 1; }
 
 /* the enlarged dial above the finger while dragging */
 .qty-dial.turning { transform: scale(1.12); transition: transform .12s ease-out; z-index: 2; }
