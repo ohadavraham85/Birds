@@ -3021,3 +3021,18 @@ html.voice-float .rec-bar { display: none !important; }
 .home-other-open { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, #f59e0b 14%, var(--card)); border: 1px solid color-mix(in srgb, #f59e0b 40%, transparent); font-size: .88rem; }
 .home-other-open .icon { width: 16px; height: 16px; color: #b45309; }
 .qty-dial .sp-qty { border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; box-shadow: none !important; }
+
+/* the enlarged dial above the finger while dragging */
+.qty-dial.turning { transform: scale(1.12); transition: transform .12s ease-out; z-index: 2; }
+.qd-pop { position: fixed; z-index: 9999; width: 118px; height: 196px; border-radius: 22px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--card); color: var(--ink); border: 2px solid var(--highlight, #E69526);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3); animation: qd-pop-in .14s ease-out; font-variant-numeric: tabular-nums; }
+@keyframes qd-pop-in { from { transform: scale(.6); opacity: 0; } }
+.qd-pop-far { font-size: .95rem; opacity: .3; line-height: 1.2; min-height: 1.2em; }
+.qd-pop-near { font-size: 1.25rem; opacity: .55; line-height: 1.2; min-height: 1.2em; }
+.qd-pop-cur { font-size: 2.6rem; font-weight: 800; line-height: 1.1; padding: 2px 18px; border-top: 2px solid var(--line); border-bottom: 2px solid var(--line); }
+.qd-pop-delta { position: absolute; top: -12px; inset-inline-end: -10px; min-width: 44px; padding: 3px 8px; border-radius: 999px;
+  font-size: .95rem; font-weight: 800; text-align: center; background: var(--ink-soft); color: #fff; }
+.qd-pop-delta.up { background: #2e7d32; }
+.qd-pop-delta.down { background: #c62828; }

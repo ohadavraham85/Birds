@@ -140,6 +140,35 @@ function dropReportPin(species: string, kind: TrackReportPin['kind'], count?: nu
 const DIAL_STEP_PX = 22;
 const DIAL_MIN_MS = 90;
 
+/** The enlarged dial shown above the finger while dragging (the finger hides the real one). */
+function dialPopup(dial: HTMLElement): { update: (v: number, start: number) => void; remove: () => void } {
+  const pop = document.createElement('div');
+  pop.className = 'qd-pop';
+  pop.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(pop);
+  // positions on screen are in zoomed pixels; the popup's own CSS pixels get zoomed too
+  const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const b = dial.getBoundingClientRect();
+  const r = { left: b.left / z, top: b.top / z, bottom: b.bottom / z, width: b.width / z };
+  const W = 118;
+  const H = 196;
+  pop.style.left = `${Math.max(8, Math.min(window.innerWidth / z - W - 8, r.left + r.width / 2 - W / 2))}px`;
+  // above the dial, or below it when there's no room above
+  pop.style.top = `${r.top - H - 14 >= 8 ? r.top - H - 14 : r.bottom + 14}px`;
+  const update = (v: number, start: number): void => {
+    const d = v - start;
+    const n = (x: number): string => (x >= 0 ? String(x) : '');
+    pop.innerHTML = `
+      <span class="qd-pop-delta${d > 0 ? ' up' : d < 0 ? ' down' : ''}" dir="ltr">${d > 0 ? `+${d}` : d < 0 ? String(d) : '±0'}</span>
+      <span class="qd-pop-far">${n(v + 2)}</span>
+      <span class="qd-pop-near">${n(v + 1)}</span>
+      <span class="qd-pop-cur">${v === 0 ? 'נוכח' : v}</span>
+      <span class="qd-pop-near">${n(v - 1)}</span>
+      <span class="qd-pop-far">${n(v - 2)}</span>`;
+  };
+  return { update, remove: () => pop.remove() };
+}
+
 function wireQtyDial(dial: HTMLElement, input: HTMLInputElement, onChange: () => void): void {
   const value = (): number => Math.max(0, parseInt(input.value, 10) || 0);
   const paint = (): void => {
@@ -163,9 +192,15 @@ function wireQtyDial(dial: HTMLElement, input: HTMLInputElement, onChange: () =>
     let shown = startV;
     dial.setPointerCapture(e.pointerId);
     dial.classList.add('turning');
+    // the enlarged dial appears once it's clear this is a drag, not a tap
+    let pop: ReturnType<typeof dialPopup> | null = null;
+    const popTimer = setTimeout(() => { if (!pop) { pop = dialPopup(dial); pop.update(shown, startV); } }, 160);
     const move = (ev: PointerEvent): void => {
       const dy = startY - ev.clientY; // up = more
-      if (Math.abs(dy) > 6) moved = true;
+      if (Math.abs(dy) > 6) {
+        moved = true;
+        if (!pop) { pop = dialPopup(dial); pop.update(shown, startV); }
+      }
       const target = Math.max(0, startV + Math.trunc(dy / DIAL_STEP_PX));
       if (target === shown) return;
       const now = Date.now();
@@ -176,11 +211,15 @@ function wireQtyDial(dial: HTMLElement, input: HTMLInputElement, onChange: () =>
       haptic(10);
       onChange();
       paint();
+      pop?.update(shown, startV);
       dial.classList.remove('up', 'down');
       void dial.offsetWidth;
       dial.classList.add(target > startV ? 'up' : 'down');
     };
     const end = (): void => {
+      clearTimeout(popTimer);
+      pop?.remove();
+      pop = null;
       dial.removeEventListener('pointermove', move);
       dial.removeEventListener('pointerup', end);
       dial.removeEventListener('pointercancel', end);
