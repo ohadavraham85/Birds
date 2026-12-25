@@ -33,6 +33,8 @@ interface Interpretation {
   reply?: string;
   /** Words after the place that sounded like birds but none was recognized. */
   unheard?: string;
+  /** "תצפית חדשה" said outright — a new one even when one is already open. */
+  fresh?: boolean;
 }
 
 export interface AssistantResult {
@@ -167,24 +169,47 @@ reply: משפט קצר בעברית שמסכם מה הבנת (למשל "נוספ
 /* ---------- active observation ---------- */
 
 export async function getActiveObservation(): Promise<Observation | null> {
+  return (await listActiveObservations())[0] ?? null;
+}
+
+/** Every open (ongoing) observation, newest first. */
+export async function listActiveObservations(): Promise<Observation[]> {
   const all = await listObservations();
-  return all.filter((o) => o.status === 'active').sort((a, b) => ((a.startTime || a.dateTime) < (b.startTime || b.dateTime) ? 1 : -1))[0] ?? null;
+  return all.filter((o) => o.status === 'active' && !o.deleted).sort((a, b) => ((a.startTime || a.dateTime) < (b.startTime || b.dateTime) ? 1 : -1));
 }
 
 /** Last change, for "ביטול": each touched observation as it was before
  * (null = it didn't exist, so undo deletes it). */
-let undoStack: { id: string; before: Observation | null }[] = [];
+let undoStack: { id: string; before: Observation | null; after?: string }[] = [];
+let undoAt = 0;
+/** Undo works for 10 minutes, and only while nothing else changed the observation. */
+const UNDO_MS = 10 * 60_000;
 
-export function canUndo(): boolean { return undoStack.length > 0; }
+export function canUndo(): boolean { return undoStack.length > 0 && Date.now() - undoAt < UNDO_MS; }
 
-export async function undoLast(): Promise<Observation | null> {
+/** Undoes the last voice command — only while it's safe: within 10 minutes,
+ * nothing else has changed the observation since, and an observation that
+ * already has birds is never removed. */
+export async function undoLast(): Promise<{ active: Observation | null; error?: string }> {
   const steps = undoStack;
+  if (!steps.length || Date.now() - undoAt >= UNDO_MS) { undoStack = []; return { active: await getActiveObservation(), error: 'אין פעולה אחרונה לבטל.' }; }
+  for (const st of steps) {
+    const now = (await listObservations()).find((o) => o.id === st.id);
+    if (now && st.after && now.updatedAt !== st.after) {
+      undoStack = [];
+      return { active: await getActiveObservation(), error: 'התצפית השתנתה מאז, ולכן לא ביטלתי כלום. אפשר לתקן אותה ידנית.' };
+    }
+    if (!st.before && now && entriesOf(now).some((e) => e.species)) {
+      undoStack = [];
+      return { active: await getActiveObservation(), error: 'בתצפית הזו כבר יש ציפורים, ולכן לא מחקתי אותה. אפשר לסגור או למחוק אותה ידנית.' };
+    }
+  }
   undoStack = [];
   for (const { id, before } of [...steps].reverse()) {
     if (before) await saveObservation({ ...before });
     else await deleteObservation(id);
   }
-  return getActiveObservation();
+  return { active: await getActiveObservation() };
 }
 
 function clone(o: Observation): Observation {
@@ -346,7 +371,8 @@ export async function closeActiveObservation(): Promise<AssistantResult> {
   const before = clone(active);
   const closed = await closeObservation(active);
   await saveObservation(closed);
-  undoStack = [{ id: closed.id, before }];
+  undoStack = [{ id: closed.id, before, after: closed.updatedAt }];
+  undoAt = Date.now();
   return { reply: closedReply(closed), active: null, undoable: true };
 }
 
@@ -540,7 +566,7 @@ function localInterpretation(text: string, species: string[], locations: string[
     let place = placeFrom(placePart, locations);
     // no joining word, but the whole rest is birds ("תפתח תצפית 2 נשרים")
     if (!joined && !birds.length) { const all = birdsFrom(rest, species); if (all.length && !locations.some((l) => rest.includes(l))) { birds = all; place = ''; } }
-    return { action: 'open', locationName: place, entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '', ...(birdPart && !birds.length ? { unheard: birdPart } : {}) };
+    return { action: 'open', locationName: place, entries: birds.map((b) => ({ ...b, mode: 'add' as const })), reply: '', fresh: /תצפית\s+חדשה|מיקום\s+חדש/.test(t), ...(birdPart && !birds.length ? { unheard: birdPart } : {}) };
   }
   if (CLOSE_RE.test(t)) return { action: 'close', reply: '' };
   // birds: "תוסיף 2 נשרים", "ראיתי שלושה עגורים", or just "2 נשרים" —
@@ -597,18 +623,41 @@ async function applyInterpretation(it: Interpretation, text: string, species: st
       const name = HERE_RE.test(said) || /(?:^|\s)(?:ה?מקום|ה?מיקום)\s+(?:הזה|הנוכחי|שלי)/.test(said) ? '' : said;
       const steps: typeof undoStack = [];
       const lines: string[] = [];
+      // One already open, started in the last 3 hours and here (or at the
+      // place named): keep going in it — never a second open observation.
+      if (active && !it.fresh) {
+        const startMs = new Date(active.startTime || active.dateTime).getTime();
+        const samePlace = !name || name === active.locationName;
+        let near = true;
+        if (samePlace && !name && active.lat != null && active.lng != null) {
+          const gps = await currentPosition(4000);
+          near = !gps || metersBetween(gps, { lat: active.lat, lng: active.lng }) <= 2000;
+        }
+        if (Date.now() - startMs < 3 * 3_600_000 && samePlace && near) {
+          const before = clone(active);
+          const next = { ...active, entries: entriesOf(active).map((e) => ({ ...e })) };
+          const added = it.entries?.length ? applyEntries(next.entries, it.entries, known) : [];
+          if (added.length) { await saveObservation(next); undoStack = [{ id: next.id, before, after: next.updatedAt }]; undoAt = Date.now(); }
+          lines.push(`התצפית ב${active.locationName || 'מקום הזה'} כבר פתוחה (מ-${timeOf(active.startTime || active.dateTime)}) — ממשיכים בה. לפתיחת אחרת אמרו "תצפית חדשה".`);
+          if (added.length) lines.push(added.join(' · '));
+          if (it.unheard) lines.push(`לא זיהיתי ציפור ב"${it.unheard}" — אמרו את שמה שוב.`);
+          return { reply: lines.join('\n'), active: added.length ? next : active, undoable: added.length > 0, opened: true };
+        }
+      }
       if (active) {
-        steps.push({ id: active.id, before: clone(active) });
+        const before = clone(active);
         const closed = await closeObservation(active);
         await saveObservation(closed);
+        steps.push({ id: active.id, before, after: closed.updatedAt });
         lines.push(`התצפית ב${active.locationName || 'מקום הקודם'} נסגרה (${fmtDuration(closed.durationMinutes ?? 0)}).`);
       }
       const obs = await openObservation(name, locations);
       const added = it.entries?.length ? applyEntries(obs.entries, it.entries, known) : [];
       await saveObservation(obs);
       if (obs.locationName === HERE_NAME && obs.lat != null && obs.lng != null) nameFromMapLater(obs.id, { lat: obs.lat, lng: obs.lng });
-      steps.push({ id: obs.id, before: null });
+      steps.push({ id: obs.id, before: null, after: obs.updatedAt });
       undoStack = steps;
+      undoAt = Date.now();
       const place = obs.locationName;
       lines.push(`נפתחה תצפית${place ? ` ב${place}` : ''} בשעה ${timeOf(obs.startTime!)}${obs.lat == null ? ' (בלי נקודת מיקום — לא התקבל GPS)' : ''}.`);
       if (added.length) lines.push(added.join(' · '));
@@ -627,7 +676,8 @@ async function applyInterpretation(it: Interpretation, text: string, species: st
       const done = applyEntries(next.entries, it.entries ?? [], known);
       if (!done.length) return { reply: it.reply || 'לא זיהיתי ציפורים להוסיף.', active, undoable: false };
       await saveObservation(next);
-      undoStack = [{ id: next.id, before }];
+      undoStack = [{ id: next.id, before, after: next.updatedAt }];
+      undoAt = Date.now();
       return { reply: `${done.join(' · ')}\nסה״כ בתצפית: ${speciesSummary(next)}`, active: next, undoable: true };
     }
     case 'close':

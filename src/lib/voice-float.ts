@@ -14,7 +14,7 @@
 import { escapeHtml } from './markdown';
 import { icon, geminiIcon, hydrateIcons } from './icons';
 import { startDictation, stopDictation, isDictating, VoicePopup } from './voice-dictation';
-import { runCommand, getActiveObservation, canUndo, undoLast, closeActiveObservation } from './voice-assistant';
+import { runCommand, getActiveObservation, listActiveObservations, canUndo, undoLast, closeActiveObservation } from './voice-assistant';
 import { closeAtOf, hhmm, extendAutoClose } from './auto-close';
 import { hapticDone, hapticError, hapticRecordEnd } from './haptics';
 import { entriesOf } from './observation';
@@ -85,6 +85,7 @@ function render(): void {
           <button type="button" class="vf-chip" id="vf-extend">+שעה</button>
           ${routeLine ? `<span class="vf-route">${escapeHtml(routeLine)}</span>` : ''}
         </div>
+        ${others.length ? `<div class="vf-others">${icon('alert')} פתוחות גם: ${others.map((o) => escapeHtml(o.locationName || 'ללא מקום')).join(', ')}</div>` : ''}
         ${speciesRowsHtml(active)}` : ''}
       ${choice ? `
         <div class="vf-choose">
@@ -98,7 +99,6 @@ function render(): void {
           <b>${listening ? 'מקשיב...' : busy ? 'רגע...' : choice ? 'בחרו מקום, או אמרו שוב' : 'לחצו ודברו'}</b>
           <span class="vf-soft${lastError && !listening && !busy ? ' vf-err' : ''}" id="vf-heard">${escapeHtml(busy && pending ? `״${pending}״` : lastReply && !listening ? lastReply.split('\n')[0]! : active ? HINTS_OPEN : HINTS_NONE)}</span>
         </div>
-        ${canUndo() && !listening ? '<button type="button" class="vf-chip" id="vf-undo" title="ביטול הפעולה האחרונה">ביטול</button>' : ''}
       </div>
       <div class="vf-extra"${moreOpen ? '' : ' hidden'}>
         <form class="vf-type" id="vf-form">
@@ -109,6 +109,7 @@ function render(): void {
           <button type="button" class="btn btn-sm" id="vf-app">${icon('openOut')} ${active ? 'לתצפית' : 'לאפליקציה'}</button>
           ${active ? `<button type="button" class="btn btn-sm" id="vf-close-obs">${icon('check')} סגירת התצפית</button>` : ''}
         </div>
+        ${canUndo() ? '<button type="button" class="btn btn-sm vf-undo" id="vf-undo">ביטול הפעולה האחרונה</button>' : ''}
       </div>
     </div>`;
   hydrateIcons(root);
@@ -126,8 +127,13 @@ function fitWindow(): void {
   });
 }
 
+/** Other open observations besides the one shown (there should be only one). */
+let others: Observation[] = [];
+
 async function reload(): Promise<void> {
-  active = await getActiveObservation();
+  const all = await listActiveObservations();
+  active = all[0] ?? null;
+  others = all.slice(1);
   await refreshRoute();
   if (!isDictating()) render();
 }
@@ -228,7 +234,7 @@ function wire(): void {
       .finally(() => { busy = false; void reload(); });
   });
   root.querySelector('#vf-undo')?.addEventListener('click', () => {
-    void undoLast().then(() => { lastReply = 'הפעולה האחרונה בוטלה.'; }).finally(() => void reload());
+    void undoLast().then((r) => { lastReply = r.error ?? 'הפעולה האחרונה בוטלה.'; lastError = !!r.error; }).finally(() => void reload());
   });
   root.querySelector<HTMLFormElement>('#vf-form')?.addEventListener('submit', (e) => {
     e.preventDefault();

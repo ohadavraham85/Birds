@@ -1142,10 +1142,19 @@ function regionBarHtml(): string {
   </div>`;
 }
 
+/** More than one observation open: each by name, so none is forgotten open. */
+function otherOpenHtml(others: Observation[]): string {
+  if (!others.length) return '';
+  return `<div class="home-other-open">${icon('alert')} <b>פתוחות גם:</b>
+    ${others.map((o) => `<button type="button" class="chip-btn" data-recent-id="${o.id}">${escapeHtml(o.locationName || 'ללא מקום')} · מ-${new Date(o.startTime || o.dateTime).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</button>`).join('')}</div>`;
+}
+
 function renderEssentials(): void {
-  const active = allObservations.find((o) => o.status === 'active');
+  const actives = allObservations.filter((o) => o.status === 'active' && !o.deleted)
+    .sort((a, b) => ((a.startTime || a.dateTime) < (b.startTime || b.dateTime) ? 1 : -1));
+  const active = actives[0];
   const otd = onThisDayHtml();
-  qs(container, '#home-body').innerHTML = draftBannerHtml() + voiceAssistantBarHtml(active, true) +
+  qs(container, '#home-body').innerHTML = draftBannerHtml() + voiceAssistantBarHtml(active, true) + otherOpenHtml(actives.slice(1)) +
     regionBarHtml() + essentialsKpisHtml() + donutCardHtml() + recentHtml() +
     (otd ? `<section class="home-section">${otd}</section>` : '') +
     `<button type="button" class="btn btn-block home-stats-btn" data-home-go="stats">${icon('chart')} סטטיסטיקה מלאה</button>`;

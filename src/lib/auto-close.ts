@@ -50,6 +50,12 @@ let scheduledFor = '';
 /** Brings everything in line: closes an observation whose time has come,
  * keeps the in-app timer and the two scheduled notifications right. Cheap — call it often. */
 export async function syncAutoClose(onClosed?: (o: Observation) => void): Promise<void> {
+  // every open observation whose time has come closes — not just the newest
+  const now = Date.now();
+  for (const old of (await listObservations()).filter((x) => x.status === 'active' && !x.deleted)) {
+    const due = closeAtOf(old);
+    if (now >= due) { await closeAt(old, due); onClosed?.(old); }
+  }
   const o = await activeObservation();
   clearTimeout(timer);
   if (!o) { await cancelNotifications(); scheduledFor = ''; return; }

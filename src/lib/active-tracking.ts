@@ -8,7 +8,7 @@
 
 import { isNativeApp } from './native';
 import { getObservation, getTrack, saveTrack } from '../db/repository';
-import { getActiveObservation } from './voice-assistant';
+import { listActiveObservations } from './voice-assistant';
 import { listDrafts } from './draft';
 import { closeAtOf, hhmm } from './auto-close';
 import { entriesOf } from './observation';
@@ -109,57 +109,66 @@ export async function trackingInfo(obsId: string): Promise<{ running: boolean; d
 }
 
 /** The newest unsaved observation in the form (a draft from the last 3 days), as the notification shows it. */
-function openDraft(): { obsId: string; title: string; text: string; chip: string; since: number } | null {
-  const d = listDrafts().find((x) => Date.now() - new Date(x.savedAt).getTime() < 3 * 86_400_000);
-  if (!d) return null;
-  const species = d.fields.entries.filter((e) => e.species);
-  const since = new Date(d.fields.dateTime || d.savedAt).getTime() || Date.now();
-  const at = new Date(since).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
-  const names = species.slice(0, 5).map((e) => (e.quantity > 1 ? `${e.species} ×${e.quantity}` : e.species)).join(', ');
-  return {
-    obsId: `draft:${d.id}`,
-    title: `תצפית פתוחה שלא נשמרה · ${d.fields.location || 'ללא מיקום'}`,
-    text: species.length ? `מ-${at} · ${species.length} מינים: ${names}${species.length > 5 ? '…' : ''}` : `מ-${at} · לחצו כדי להמשיך ולשמור`,
-    chip: species.length ? `${species.length} מינים` : 'טיוטה',
-    since,
-  };
+type OpenItem = { obsId: string; title: string; text: string; chip: string; since: number };
+
+/** Observations started in the form and not saved yet (last 3 days). */
+function openDrafts(): OpenItem[] {
+  return listDrafts().filter((x) => Date.now() - new Date(x.savedAt).getTime() < 3 * 86_400_000).map((d) => {
+    const species = d.fields.entries.filter((e) => e.species);
+    const since = new Date(d.fields.dateTime || d.savedAt).getTime() || Date.now();
+    const at = new Date(since).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+    const names = species.slice(0, 5).map((e) => (e.quantity > 1 ? `${e.species} ×${e.quantity}` : e.species)).join(', ');
+    return {
+      obsId: `draft:${d.id}`,
+      title: `תצפית פתוחה שלא נשמרה · ${d.fields.location || 'ללא מיקום'}`,
+      text: species.length ? `מ-${at} · ${species.length} מינים: ${names}${species.length > 5 ? '…' : ''}` : `מ-${at} · לחצו כדי להמשיך ולשמור`,
+      chip: species.length ? `${species.length} מינים` : 'טיוטה',
+      since,
+    };
+  });
+}
+
+function itemOf(o: Observation): OpenItem {
+  const n = entriesOf(o).filter((e) => e.species).length;
+  return { obsId: o.id, title: titleOf(o), text: detailOf(o), chip: n ? `${n} מינים` : 'תצפית', since: new Date(o.startTime || o.dateTime).getTime() };
 }
 
 let refreshing: Promise<void> | null = null;
 
-/** Brings the recorder and the notification in line with the data: saves a
- * route whose observation was closed (or stopped from the notification),
- * and shows / updates / removes the "תצפית פעילה" notification. */
+/** Brings the recorder and the notifications in line with the data: saves a
+ * route whose observation was closed (or stopped from the notification), and
+ * shows every open observation — the one whose route is recorded in the
+ * recorder's notification, all the others (and any unsaved form) in the
+ * "תצפית פעילה" one, listed by name when there are several. */
 export function refreshActiveObservation(): Promise<void> {
   if (!isNativeApp()) return Promise.resolve();
   refreshing ??= (async () => {
-    const active = await getActiveObservation();
+    const actives = await listActiveObservations();
     let st = await trackerStatus();
     if (st.obsId && !isSpecialId(st.obsId)) {
-      const stillOpen = active && active.id === st.obsId;
+      const stillOpen = actives.some((a) => a.id === st.obsId);
       if (!st.running || !stillOpen) {
         await finish(st);
         st = await trackerStatus();
       }
     }
-    const recording = !!active && st.running && st.obsId === active.id;
-    if (recording) await updateTracker(titleOf(active), detailOf(active));
-    // No open observation, but one left unsaved in the form: it shows too
-    // (unless the form is recording its route — that has its own notification).
-    const draft = !active && !(st.running && isSpecialId(st.obsId)) ? openDraft() : null;
-    if (draft) {
-      await showActiveNotification(draft).catch(() => undefined);
-    } else if (active && !recording) {
-      const n = entriesOf(active).filter((e) => e.species).length;
-      await showActiveNotification({
-        obsId: active.id,
-        title: titleOf(active),
-        text: detailOf(active),
-        chip: n ? `${n} מינים` : 'תצפית',
-        since: new Date(active.startTime || active.dateTime).getTime(),
-      }).catch(() => undefined);
-    } else {
+    const recorded = st.running ? actives.find((a) => a.id === st.obsId) : undefined;
+    if (recorded) await updateTracker(titleOf(recorded), detailOf(recorded));
+    // the form recording its route has its own notification
+    const formRecording = st.running && isSpecialId(st.obsId);
+    const items = [...actives.filter((a) => a !== recorded).map(itemOf), ...(formRecording ? [] : openDrafts())];
+    if (!items.length) {
       await hideActiveNotification().catch(() => undefined);
+    } else if (items.length === 1) {
+      await showActiveNotification(items[0]!).catch(() => undefined);
+    } else {
+      await showActiveNotification({
+        obsId: items[0]!.obsId,
+        title: `${items.length} תצפיות פתוחות${recorded ? ' (ועוד אחת שהמסלול שלה מוקלט)' : ''}`,
+        text: items.map((x) => `• ${x.title.replace(/^תצפית פעילה · /, '')} — ${x.text}`).join('\n'),
+        chip: `${items.length} פתוחות`,
+        since: Math.min(...items.map((x) => x.since)),
+      }).catch(() => undefined);
     }
   })().finally(() => { refreshing = null; });
   return refreshing;

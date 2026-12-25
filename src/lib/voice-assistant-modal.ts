@@ -222,10 +222,10 @@ function showVoiceAssistant(listen: boolean): void {
   undoBtn.addEventListener('click', () => {
     if (busy) return;
     setBusy(true);
-    void undoLast().then((a) => {
-      active = a;
+    void undoLast().then((r) => {
+      active = r.active;
       undoBtn.hidden = true;
-      addBubble('הפעולה האחרונה בוטלה.', 'bot');
+      addBubble(r.error ?? 'הפעולה האחרונה בוטלה.', r.error ? 'error' : 'bot');
       renderSession();
     }).finally(() => setBusy(false));
   });
