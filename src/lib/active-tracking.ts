@@ -90,7 +90,9 @@ export async function startObservationTracking(o: Observation): Promise<boolean>
   if (st.running && isSpecialId(st.obsId)) return false; // the form (or the Settings test) is recording
   if (st.obsId && st.obsId !== o.id) await finish(st);
   const ok = await startTracker(o.id, titleOf(o), detailOf(o));
-  if (ok) await hideActiveNotification().catch(() => undefined);
+  // the recorder now shows this one; the notification is redrawn for the
+  // others still open (it used to be hidden, losing them from the top)
+  if (ok) await refreshActiveObservation().catch(() => undefined);
   return ok;
 }
 

@@ -273,6 +273,13 @@ export async function bootVoiceFloat(): Promise<void> {
   document.body.appendChild(root);
   await reload();
   onDataChanged(() => { if (!busy) void reload(); });
+  // keep the top-of-screen notifications in line with every open observation
+  void import('./active-tracking').then((t) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = (): void => { clearTimeout(timer); timer = setTimeout(() => { void t.refreshActiveObservation().catch(() => undefined); }, 800); };
+    onDataChanged(refresh);
+    refresh();
+  });
   // shown (again) from a widget: listen right away
   window.addEventListener('birds:float-shown', () => { lastReply = ''; void reload().then(() => setTimeout(() => listen(), 250)); });
   // the route's distance, every half minute (not while listening or typing)
