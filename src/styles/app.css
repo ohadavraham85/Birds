@@ -3039,3 +3039,5 @@ html.voice-float .rec-bar { display: none !important; }
 .qd-pop-delta.down { background: #c62828; }
 /* an open (ongoing) observation in the journal */
 .obs-open-badge { display: inline-block; vertical-align: middle; font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #2e7d32; color: #fff; }
+/* the form's delete button, under "שמירת התצפית" */
+.btn.btn-delete-obs, #obs-form .btn-delete-obs { margin-top: 10px; color: #c62828; border-color: color-mix(in srgb, #c62828 45%, transparent); background: var(--card); }

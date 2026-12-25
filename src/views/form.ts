@@ -5,7 +5,7 @@
 import {
   saveObservation, getObservation, listObservations,
   saveMedia, getMedia, mediaForObservation, deleteMedia, listLocationRows, listTagRows, addTag, listObserverRows, addObserver, saveTrack, getTrack,
-  listSeriesRows, getSeries, lastSeriesForSpecies, onDataChanged,
+  listSeriesRows, getSeries, lastSeriesForSpecies, onDataChanged, deleteObservation,
 } from '../db/repository';
 import { listAllKnownSpecies, listRegionSpecies, regionObservations, packSpecies, resolveSpeciesName, speciesComboOptions, activeRegion, ensureTanzaniaTags, israelAbundance, packAbundance } from '../lib/regions';
 import { SPECIES_DETAILS } from '../data/species-data';
@@ -397,6 +397,7 @@ export function init(el: HTMLElement): void {
       </div>
 
       <button type="submit" class="btn btn-primary btn-block" id="save-btn">${icon('save')} שמירת התצפית</button>
+      <button type="button" class="btn btn-block btn-delete-obs" id="delete-obs-btn">${icon('trash')} מחיקת התצפית</button>
     </form>
   `;
 
@@ -434,6 +435,7 @@ export function init(el: HTMLElement): void {
     else stashTrack();
   });
   qs<HTMLFormElement>(container, '#obs-form').addEventListener('submit', (e) => void onSave(e));
+  qs(container, '#delete-obs-btn').addEventListener('click', () => void onDeleteObservation());
   // Delegated: covers every text/date/textarea field and the tags/observers
   // checklists in one place, so a crash mid-edit never loses more than the
   // debounce window (see scheduleDraftSave) — plus explicit calls at a few
@@ -705,6 +707,26 @@ function updateTrackTimer(): void {
     if (warningText) warningText.textContent = STALL_WARNING_TEXT;
     warning.hidden = false;
   }
+}
+
+/** "מחיקת התצפית" — asked twice. A new one (never saved) is dropped with its
+ * draft and route; a saved one is deleted (everywhere, with its photos and route). */
+async function onDeleteObservation(): Promise<void> {
+  const what = editId
+    ? 'היא תימחק מהיומן ומכל המכשירים, יחד עם התמונות והמסלול שלה.'
+    : 'היא עוד לא נשמרה, ולכן תימחק לגמרי, כולל המינים והמסלול שלה.';
+  if (!(await confirmDialog(`למחוק את התצפית? ${what}`, 'מחיקה'))) return;
+  if (!(await confirmDialog('בטוח? זה האישור האחרון — התצפית תימחק.', 'כן, למחוק'))) return;
+  stopDraftAutosave();
+  stopTrackTimer();
+  if (isTracking()) stopTracking();
+  pendingTrack = null;
+  clearDraft(editId || obsId);
+  window.dispatchEvent(new Event('birds:drafts-changed'));
+  if (editId) await deleteObservation(editId);
+  justSaved = true; // leaving now must not save the draft again
+  toast('התצפית נמחקה');
+  navigate('cards');
 }
 
 function stopTrackTimer(): void {
