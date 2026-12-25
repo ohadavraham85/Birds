@@ -111,7 +111,7 @@ export async function trackingInfo(obsId: string): Promise<{ running: boolean; d
 }
 
 /** The newest unsaved observation in the form (a draft from the last 3 days), as the notification shows it. */
-type OpenItem = { obsId: string; title: string; text: string; chip: string; since: number };
+type OpenItem = { obsId: string; title: string; text: string; chip: string; since: number; savedAt?: string };
 
 /** Observations started in the form and not saved yet (last 3 days). */
 function openDrafts(): OpenItem[] {
@@ -126,6 +126,7 @@ function openDrafts(): OpenItem[] {
       text: species.length ? `מ-${at} · ${species.length} מינים: ${names}${species.length > 5 ? '…' : ''}` : `מ-${at} · לחצו כדי להמשיך ולשמור`,
       chip: species.length ? `${species.length} מינים` : 'טיוטה',
       since,
+      savedAt: d.savedAt,
     };
   });
 }
@@ -158,7 +159,15 @@ export function refreshActiveObservation(): Promise<void> {
     if (recorded) await updateTracker(titleOf(recorded), detailOf(recorded));
     // the form recording its route has its own notification
     const formRecording = st.running && isSpecialId(st.obsId);
-    const items = [...actives.filter((a) => a !== recorded).map(itemOf), ...(formRecording ? [] : openDrafts())];
+    // the form recording its route shows its own notification — only the
+    // draft it's on (the one it autosaves, so the newest) is left out here;
+    // every other unsaved observation still gets its own
+    let drafts = openDrafts();
+    if (formRecording && drafts.length) {
+      const newest = drafts.reduce((a, b) => ((b.savedAt ?? '') > (a.savedAt ?? '') ? b : a));
+      drafts = drafts.filter((d) => d !== newest);
+    }
+    const items = [...actives.filter((a) => a !== recorded).map(itemOf), ...drafts];
     // each open observation in its own notification (older installs: one listing them all)
     const separate = await showActiveNotifications(items).then(() => true, () => false);
     if (separate) {
