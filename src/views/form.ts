@@ -132,6 +132,76 @@ function dropReportPin(species: string, kind: TrackReportPin['kind'], count?: nu
  * for saving/merging) treats it as "at least 1 was seen" without any
  * schema change — this only toggles which of the number input vs. the
  * label is shown. */
+/* ---------- the quantity dial ----------
+ * Instead of − / +: hold the number and drag up (more) or down (less), like
+ * a picker wheel. Each step buzzes, and the steps are paced (at most one per
+ * 90 ms, one per 22 px of drag), so a fast swipe can't run the count up by a
+ * hundred by mistake. A short tap opens the number for typing. */
+const DIAL_STEP_PX = 22;
+const DIAL_MIN_MS = 90;
+
+function wireQtyDial(dial: HTMLElement, input: HTMLInputElement, onChange: () => void): void {
+  const value = (): number => Math.max(0, parseInt(input.value, 10) || 0);
+  const paint = (): void => {
+    const v = value();
+    dial.querySelector<HTMLElement>('.qd-next')!.textContent = String(v + 1);
+    dial.querySelector<HTMLElement>('.qd-prev')!.textContent = v > 0 ? String(v - 1) : '';
+  };
+  paint();
+  input.addEventListener('input', paint);
+  input.addEventListener('change', paint);
+  input.addEventListener('blur', () => { input.readOnly = true; });
+  dial.addEventListener('pointerdown', (e) => {
+    if (!input.readOnly) return; // typing — leave the field alone
+    e.preventDefault();
+    e.stopPropagation();
+    const startY = e.clientY;
+    const startT = Date.now();
+    const startV = value();
+    let moved = false;
+    let lastStepAt = 0;
+    let shown = startV;
+    dial.setPointerCapture(e.pointerId);
+    dial.classList.add('turning');
+    const move = (ev: PointerEvent): void => {
+      const dy = startY - ev.clientY; // up = more
+      if (Math.abs(dy) > 6) moved = true;
+      const target = Math.max(0, startV + Math.trunc(dy / DIAL_STEP_PX));
+      if (target === shown) return;
+      const now = Date.now();
+      if (now - lastStepAt < DIAL_MIN_MS) return; // paced: one step at a time
+      lastStepAt = now;
+      shown += target > shown ? 1 : -1;
+      input.value = String(shown);
+      haptic(10);
+      onChange();
+      paint();
+      dial.classList.remove('up', 'down');
+      void dial.offsetWidth;
+      dial.classList.add(target > startV ? 'up' : 'down');
+    };
+    const end = (): void => {
+      dial.removeEventListener('pointermove', move);
+      dial.removeEventListener('pointerup', end);
+      dial.removeEventListener('pointercancel', end);
+      dial.classList.remove('turning', 'up', 'down');
+      if (!moved && Date.now() - startT < 400) {
+        // a tap: type the number
+        input.readOnly = false;
+        input.hidden = false;
+        dial.querySelector<HTMLElement>('.qty-present-label')!.hidden = true;
+        input.focus();
+        input.select();
+        return;
+      }
+      if (shown !== startV) input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    dial.addEventListener('pointermove', move);
+    dial.addEventListener('pointerup', end);
+    dial.addEventListener('pointercancel', end);
+  });
+}
+
 function syncQtyDisplay(row: HTMLElement): void {
   const qtyInput = row.querySelector<HTMLInputElement>('.sp-qty');
   const label = row.querySelector<HTMLElement>('.qty-present-label');
@@ -1380,7 +1450,8 @@ function wireSpeciesSwipe(front: HTMLElement, wrap: HTMLElement): void {
 
   front.addEventListener('pointerdown', (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    // the quantity dial has its own up/down drag
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea, .qty-dial')) return;
     startX = e.clientX; startY = e.clientY; dx = 0; dragging = true; decided = null;
     front.setPointerCapture(e.pointerId);
     front.style.transition = 'none';
@@ -1509,11 +1580,11 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
         <input type="text" class="sp-input" aria-label="מין הציפור" value="${escapeHtml(entry.species)}">
         <div class="combo-list" hidden></div>
       </div>
-      <div class="qty-stepper">
-        <button type="button" class="btn btn-icon qty-minus" title="פחות">−</button>
-        <input type="number" class="sp-qty" min="0" step="1" inputmode="numeric" value="${entry.quantity}" title="מספר פרטים">
+      <div class="qty-dial" title="החזיקו וגררו למעלה או למטה · הקשה להקלדה">
+        <span class="qd-side qd-next" aria-hidden="true"></span>
+        <input type="number" class="sp-qty" min="0" step="1" inputmode="numeric" value="${entry.quantity}" aria-label="מספר פרטים" readonly>
         <span class="qty-present-label" hidden>נוכח</span>
-        <button type="button" class="btn btn-icon qty-plus" title="עוד">+</button>
+        <span class="qd-side qd-prev" aria-hidden="true"></span>
       </div>
       <div class="bulk-select sp-edit-select">
         <button type="button" class="btn btn-icon sp-edit-btn${hasNote ? ' has-content' : ''}" title="עריכת מין" aria-label="עריכת מין" aria-expanded="false">${icon('edit')}</button>
@@ -1584,19 +1655,9 @@ function addSpeciesRow(entry: SpeciesEntry, focus: boolean): void {
     return true;
   };
   let lastQty = Math.max(0, parseInt(qtyInput.value, 10) || 0);
-  const step = (delta: number): void => {
-    qtyInput.value = String(Math.max(0, (parseInt(qtyInput.value, 10) || 0) + delta));
-    lastQty = Math.max(0, parseInt(qtyInput.value, 10) || 0);
-    syncQtyDisplay(row);
-  };
-  row.querySelector('.qty-minus')!.addEventListener('click', () => step(-1));
-  row.querySelector('.qty-plus')!.addEventListener('click', () => {
-    step(1);
-    dropReportPin(spInput.value, 'add');
-  });
-  // The +/- stepper buttons already drop a pin per click — typing a higher
-  // number directly into the box is the same "another bird here" event, just
-  // via a different input method, so it should report a live pin too.
+  wireQtyDial(row.querySelector<HTMLElement>('.qty-dial')!, qtyInput, () => syncQtyDisplay(row));
+  // A higher number — from the dial or typed — is "another bird here": it
+  // drops a live pin on the route map, one per bird added.
   qtyInput.addEventListener('change', () => {
     const newQty = Math.max(0, parseInt(qtyInput.value, 10) || 0);
     if (newQty > lastQty) dropReportPin(spInput.value, 'add', newQty - lastQty);
