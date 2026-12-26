@@ -42,7 +42,7 @@ function detailOf(o: Observation): string {
 
 /** Adds the recorded points to the observation's track (keeping a route
  * recorded earlier, e.g. before a pause) and saves it. */
-async function saveRecordedPoints(obsId: string, recorded: TrackPoint[]): Promise<void> {
+export async function saveRecordedPoints(obsId: string, recorded: TrackPoint[]): Promise<void> {
   const obs = await getObservation(obsId);
   if (!obs) return; // deleted meanwhile
   // closed by itself (lib/auto-close.ts) while still recording — the route ends when it closed

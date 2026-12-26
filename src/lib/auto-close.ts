@@ -15,6 +15,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { isNativeApp } from './native';
 import { listObservations, saveObservation, getObservation } from '../db/repository';
 import type { Observation } from '../types';
+import { listDrafts, clearDraft } from './draft';
 
 export const AUTO_CLOSE_MS = 3 * 60 * 60 * 1000;
 const WARN_BEFORE_MS = 10 * 60 * 1000;
@@ -49,7 +50,54 @@ let scheduledFor = '';
 
 /** Brings everything in line: closes an observation whose time has come,
  * keeps the in-app timer and the two scheduled notifications right. Cheap — call it often. */
+/** An observation started in the form and left unsaved is open too: after
+ * 3 hours (and half an hour with no edits — not while it's being worked on)
+ * it's saved as a finished observation, ending at its last edit (at most 3
+ * hours after it began), with its birds and recorded route. One with nothing
+ * in it (no place, no birds) is just dropped. */
+async function closeOldDrafts(onClosed?: (o: Observation) => void): Promise<void> {
+  const now = Date.now();
+  for (const d of listDrafts()) {
+    const start = new Date(d.fields.dateTime || d.savedAt).getTime();
+    const last = new Date(d.savedAt).getTime();
+    if (!Number.isFinite(start) || now - start < AUTO_CLOSE_MS || now - last < 30 * 60_000) continue;
+    const entries = d.fields.entries.filter((e) => e.species).map((e) => ({ species: e.species, quantity: e.quantity, ...(e.note ? { note: e.note } : {}), images: [] }));
+    if (!entries.length && !d.fields.location.trim()) { clearDraft(d.id); continue; }
+    const end = Math.max(start, Math.min(last, start + AUTO_CLOSE_MS));
+    const prev = d.editId ? await getObservation(d.editId) : undefined;
+    const obs: Observation = {
+      ...(prev ?? {}),
+      id: d.editId || d.id,
+      dateTime: new Date(start).toISOString(),
+      ...(prev ? {} : { startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), durationMinutes: Math.round((end - start) / 60_000) }),
+      status: 'completed',
+      locationName: d.fields.location.trim(),
+      lat: d.fields.lat,
+      lng: d.fields.lng,
+      tags: d.fields.tags,
+      project: d.fields.tags[0] || '',
+      entries,
+      images: [],
+      notes: d.fields.notes,
+      mediaLink: d.fields.mediaLink,
+      observers: d.fields.observers,
+      seriesId: d.fields.seriesId || undefined,
+      deleted: false,
+      updatedAt: '',
+    };
+    await saveObservation(obs);
+    if (d.track && d.track.points.length >= 2) {
+      const { saveRecordedPoints } = await import('./active-tracking');
+      await saveRecordedPoints(obs.id, d.track.points).catch(() => undefined);
+    }
+    clearDraft(d.id);
+    window.dispatchEvent(new Event('birds:drafts-changed'));
+    onClosed?.(obs);
+  }
+}
+
 export async function syncAutoClose(onClosed?: (o: Observation) => void): Promise<void> {
+  await closeOldDrafts(onClosed).catch(() => undefined);
   // every open observation whose time has come closes — not just the newest
   const now = Date.now();
   for (const old of (await listObservations()).filter((x) => x.status === 'active' && !x.deleted)) {
