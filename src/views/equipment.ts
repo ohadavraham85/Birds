@@ -13,6 +13,14 @@ import { icon } from '../lib/icons';
 import type { EquipmentItem, EquipmentCategory, EquipmentStatus } from '../types';
 import { EQUIPMENT_CATEGORIES, EQUIPMENT_STATUSES, EQUIPMENT_STATUS_LABELS } from '../types';
 import { shareOrDownload } from '../lib/native';
+import { FILE_LINK, storeInvoice, openStoredInvoice, readInvoice, warrantyNote, type InvoiceItem } from '../lib/invoice-import';
+
+/** The invoice button of an item: an attached file opens in the app, a link in the browser. */
+function invoiceBtnHtml(i: EquipmentItem): string {
+  if (!i.invoiceLink) return '';
+  if (i.invoiceLink.startsWith(FILE_LINK)) return `<button type="button" class="btn btn-icon" data-open-invoice="${escapeHtml(i.invoiceLink)}" title="חשבונית" aria-label="חשבונית">${icon('document')}</button>`;
+  return `<a class="btn btn-icon" href="${escapeHtml(i.invoiceLink)}" target="_blank" rel="noopener" title="חשבונית">${icon('document')}</a>`;
+}
 
 type SortKey = 'name' | 'category' | 'manufacturer' | 'model' | 'serial' | 'price' | 'purchaseDate' | 'purchasePlace' | 'quantity' | 'status';
 
@@ -65,6 +73,8 @@ export function equipmentHtml(): string {
       </div>
       <div class="table-toolbar">
         <button type="button" class="btn btn-primary btn-sm" id="eq-add">${icon('plus')} הוספת פריט</button>
+        <button type="button" class="btn btn-sm" id="eq-invoice-import">${icon('document')} הוספה מחשבונית</button>
+        <input type="file" id="eq-invoice-file" accept="application/pdf,image/*" hidden>
         <button type="button" class="btn btn-sm" id="eq-export">${icon('download')} ייצוא ל-Excel</button>
         <button type="button" class="btn btn-sm" id="eq-seed">${icon('upload')} ייבוא הרשימה מהגיליון (27 פריטים)</button>
         <span class="spacer"></span>
@@ -106,6 +116,19 @@ export function wireEquipment(container: HTMLElement): void {
     renderTable();
   });
   qs(root, '#eq-add').addEventListener('click', () => openEditor(null));
+  const invoiceFile = qs<HTMLInputElement>(root, '#eq-invoice-file');
+  qs(root, '#eq-invoice-import').addEventListener('click', () => invoiceFile.click());
+  invoiceFile.addEventListener('change', () => {
+    const f = invoiceFile.files?.[0];
+    invoiceFile.value = '';
+    if (f) void onInvoice(f);
+  });
+  root.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-open-invoice]');
+    if (!b) return;
+    e.stopPropagation();
+    void openStoredInvoice(b.dataset.openInvoice!).then((ok) => { if (!ok) toast('קובץ החשבונית לא נמצא במכשיר הזה (אולי עוד לא סונכרן)', true); });
+  }, true);
   qs(root, '#eq-export').addEventListener('click', exportCsv);
   qs(root, '#eq-seed').addEventListener('click', () => void onSeed());
   qs(root, '.eq-table thead').addEventListener('click', (e) => {
@@ -123,7 +146,7 @@ export function wireEquipment(container: HTMLElement): void {
     renderTable();
   });
   const onItemClick = (e: Event): void => {
-    if ((e.target as HTMLElement).closest('a')) return; // invoice/photo links open on their own
+    if ((e.target as HTMLElement).closest('a, [data-open-invoice]')) return; // invoice/photo links open on their own
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-id]');
     const item = el && items.find((i) => i.id === el.dataset.id);
     if (item) openEditor(item);
@@ -232,14 +255,14 @@ function renderTable(): void {
         <td class="num">${i.quantity ?? ''}</td>
         <td><span class="eq-status eq-status-${i.status}">${EQUIPMENT_STATUS_LABELS[i.status]}</span></td>
         <td class="row-actions">
-          ${i.invoiceLink ? `<a class="btn btn-icon" href="${escapeHtml(i.invoiceLink)}" target="_blank" rel="noopener" title="חשבונית">${icon('document')}</a>` : ''}
+          ${invoiceBtnHtml(i)}
           ${i.photoLink ? `<a class="btn btn-icon" href="${escapeHtml(i.photoLink)}" target="_blank" rel="noopener" title="תמונה">${icon('camera')}</a>` : ''}
         </td>
       </tr>`).join('')
     : `<tr><td colspan="${COLUMNS.length + 1}" class="hint" style="text-align:center;padding:18px">${items.length ? 'אין פריטים שתואמים לסינון.' : 'הרשימה ריקה — הוסיפו פריט או ייבאו את הרשימה מהגיליון.'}</td></tr>`;
 
   const links = (i: EquipmentItem): string =>
-    (i.invoiceLink ? `<a class="btn btn-icon" href="${escapeHtml(i.invoiceLink)}" target="_blank" rel="noopener" title="חשבונית">${icon('document')}</a>` : '') +
+    invoiceBtnHtml(i) +
     (i.photoLink ? `<a class="btn btn-icon" href="${escapeHtml(i.photoLink)}" target="_blank" rel="noopener" title="תמונה">${icon('camera')}</a>` : '');
   const meta = (label: string, value: string, ltr = false): string =>
     value ? `<span><small>${label}</small> <span${ltr ? ' dir="ltr"' : ''}>${escapeHtml(value)}</span></span>` : '';
@@ -271,11 +294,12 @@ function renderTable(): void {
 
 /* ---------- add / edit ---------- */
 
-function openEditor(item: EquipmentItem | null): void {
+function openEditor(item: EquipmentItem | null, preset?: Partial<EquipmentItem>): void {
   const v = item ?? {
     id: '', name: '', category: 'אחר' as EquipmentCategory, manufacturer: '', model: '', serial: '',
     price: null, purchaseDate: '', purchasePlace: '', quantity: 1, status: 'active' as EquipmentStatus,
     invoiceLink: '', photoLink: '', notes: '', updatedAt: '',
+    ...preset,
   };
   const combo = (id: string, label: string, value: string, placeholder = ''): string => `
     <div class="field">
@@ -316,7 +340,11 @@ function openEditor(item: EquipmentItem | null): void {
         <div class="field"><label for="eq-date">תאריך רכישה</label><input type="date" id="eq-date" value="${escapeHtml(v.purchaseDate)}"></div>
       </div>
       ${combo('eq-place', 'מקום רכישה', v.purchasePlace)}
-      <div class="field"><label for="eq-invoice">קישור לחשבונית</label><input type="url" id="eq-invoice" dir="ltr" placeholder="https://..." value="${escapeHtml(v.invoiceLink)}"></div>
+      <div class="field"><label for="eq-invoice">חשבונית</label>
+        <input type="hidden" id="eq-invoice" value="${escapeHtml(v.invoiceLink)}">
+        <div class="eq-invoice-row" id="eq-invoice-row"></div>
+        <input type="file" id="eq-invoice-attach" accept="application/pdf,image/*" hidden>
+      </div>
       <div class="field"><label for="eq-photo">קישור לתמונה</label><input type="url" id="eq-photo" dir="ltr" placeholder="https://..." value="${escapeHtml(v.photoLink)}"></div>
       <div class="field"><label for="eq-notes">הערות</label><textarea id="eq-notes">${escapeHtml(v.notes)}</textarea></div>
       <div class="modal-actions">
@@ -342,6 +370,34 @@ function openEditor(item: EquipmentItem | null): void {
     if (item) return;
     const known = items.find((i) => i.name === nameInp.value.trim());
     if (known) qs<HTMLSelectElement>(backdrop, '#eq-category').value = known.category;
+  });
+
+  // the invoice: an attached file (open / replace / remove) or a link
+  const invInput = qs<HTMLInputElement>(backdrop, '#eq-invoice');
+  const invRow = qs(backdrop, '#eq-invoice-row');
+  const paintInvoice = (): void => {
+    const link = invInput.value;
+    invRow.innerHTML = link.startsWith(FILE_LINK)
+      ? `<span class="eq-invoice-file">${icon('document')} קובץ מצורף</span>
+         <button type="button" class="btn btn-sm" data-inv="open">פתיחה</button>
+         <button type="button" class="btn btn-sm" data-inv="attach">החלפה</button>
+         <button type="button" class="btn btn-sm" data-inv="clear">הסרה</button>`
+      : `<input type="url" id="eq-invoice-url" dir="ltr" placeholder="קישור https://..." value="${escapeHtml(link)}">
+         <button type="button" class="btn btn-sm" data-inv="attach">${icon('upload')} צירוף קובץ</button>`;
+    invRow.querySelector<HTMLInputElement>('#eq-invoice-url')?.addEventListener('input', (e) => { invInput.value = (e.target as HTMLInputElement).value.trim(); });
+  };
+  paintInvoice();
+  const attach = qs<HTMLInputElement>(backdrop, '#eq-invoice-attach');
+  invRow.addEventListener('click', (e) => {
+    const what = (e.target as HTMLElement).closest<HTMLElement>('[data-inv]')?.dataset.inv;
+    if (what === 'open') void openStoredInvoice(invInput.value);
+    else if (what === 'attach') attach.click();
+    else if (what === 'clear') { invInput.value = ''; paintInvoice(); }
+  });
+  attach.addEventListener('change', () => {
+    const f = attach.files?.[0];
+    attach.value = '';
+    if (f) void storeInvoice(f).then((link) => { invInput.value = link; paintInvoice(); toast('החשבונית צורפה ✓'); });
   });
 
   qs(backdrop, '#eq-cancel').addEventListener('click', close);
@@ -384,6 +440,70 @@ function openEditor(item: EquipmentItem | null): void {
   });
 }
 
+/* ---------- add from an invoice ---------- */
+
+async function onInvoice(file: File): Promise<void> {
+  toast('שומר את החשבונית וקורא אותה...', false, 8000);
+  const link = await storeInvoice(file);
+  let found: InvoiceItem[];
+  try {
+    found = await readInvoice(file);
+  } catch (err) {
+    toast(`${(err as Error).message || 'לא הצלחתי לקרוא את החשבונית'} — החשבונית נשמרה; מלאו את הפריט ידנית.`, true, 7000);
+    openEditor(null, { invoiceLink: link });
+    return;
+  }
+  if (!found.length) {
+    toast('לא מצאתי פריטים בחשבונית — מלאו ידנית. החשבונית נשמרה.', true, 6000);
+    openEditor(null, { invoiceLink: link });
+    return;
+  }
+  showInvoicePreview(found, link);
+}
+
+/** What was read off the invoice, to check and add (all ticked; one already in the list by serial isn't). */
+function showInvoicePreview(found: InvoiceItem[], link: string): void {
+  const dup = (i: InvoiceItem): boolean => !!i.serial && items.some((e) => e.serial === i.serial);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `
+    <div class="modal eq-modal">
+      <h3>${icon('document')} פריטים מהחשבונית</h3>
+      <p class="hint">סמנו מה להוסיף. החשבונית תצורף לכל פריט, ואפשר לערוך כל פריט אחר כך.</p>
+      <div class="eq-inv-list">${found.map((i, k) => `
+        <label class="eq-inv-item">
+          <input type="checkbox" data-k="${k}"${dup(i) ? '' : ' checked'}>
+          <span class="eq-inv-text">
+            <b>${escapeHtml(i.name)} · ${escapeHtml([i.manufacturer, i.model].filter(Boolean).join(' '))}</b>
+            <span class="hint">${escapeHtml(i.category)}${i.price != null ? ` · ₪${i.price.toLocaleString('he-IL')}` : ''}${i.quantity > 1 ? ` · ×${i.quantity}` : ''}${i.serial ? ` · מס׳ סידורי <span dir="ltr">${escapeHtml(i.serial)}</span>` : ''}${i.purchaseDate ? ` · ${escapeHtml(fmtDate(i.purchaseDate))}` : ''}${i.purchasePlace ? ` · ${escapeHtml(i.purchasePlace)}` : ''}${i.warrantyMonths ? ` · אחריות ${i.warrantyMonths} ח׳` : ''}</span>
+            ${dup(i) ? '<span class="eq-inv-dup">כבר ברשימה (אותו מספר סידורי)</span>' : ''}
+          </span>
+        </label>`).join('')}</div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="eq-inv-add">הוספה לרשימה</button>
+        <button class="btn" id="eq-inv-cancel">ביטול</button>
+      </div>
+    </div>`;
+  document.getElementById('modal-root')!.appendChild(backdrop);
+  const close = (): void => backdrop.remove();
+  qs(backdrop, '#eq-inv-cancel').addEventListener('click', close);
+  qs(backdrop, '#eq-inv-add').addEventListener('click', () => {
+    void (async () => {
+      const picked = [...backdrop.querySelectorAll<HTMLInputElement>('input[data-k]')].filter((c) => c.checked).map((c) => found[Number(c.dataset.k)]!);
+      for (const i of picked) {
+        await saveEquipment({
+          id: crypto.randomUUID(), name: i.name, category: i.category, manufacturer: i.manufacturer, model: i.model,
+          serial: i.serial, price: i.price, purchaseDate: i.purchaseDate, purchasePlace: i.purchasePlace, quantity: i.quantity,
+          status: 'active', invoiceLink: link, photoLink: '', notes: warrantyNote(i.warrantyMonths, i.purchaseDate), updatedAt: '',
+        });
+      }
+      close();
+      toast(picked.length ? `נוספו ${picked.length} פריטים מהחשבונית ✓` : 'לא נוסף דבר');
+      await reload();
+    })();
+  });
+}
+
 /* ---------- import seed / export ---------- */
 
 async function onSeed(): Promise<void> {
@@ -405,7 +525,7 @@ function exportCsv(): void {
     ['שם פריט', 'קטגוריה', 'יצרן', 'דגם', 'מספר סידורי', 'מחיר רכישה', 'תאריך רכישה', 'מקום רכישה', 'כמות', 'סטטוס', 'חשבונית רכישה', 'תמונה', 'הערות'],
     ...rows.map((i) => [
       i.name, i.category, i.manufacturer, i.model, i.serial, i.price ?? '', fmtDate(i.purchaseDate),
-      i.purchasePlace, i.quantity ?? '', EQUIPMENT_STATUS_LABELS[i.status], i.invoiceLink, i.photoLink, i.notes,
+      i.purchasePlace, i.quantity ?? '', EQUIPMENT_STATUS_LABELS[i.status], i.invoiceLink.startsWith(FILE_LINK) ? 'קובץ מצורף באפליקציה' : i.invoiceLink, i.photoLink, i.notes,
     ]),
   ]);
   void shareOrDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `מלאי-ציוד-${new Date().toISOString().slice(0, 10)}.csv`);

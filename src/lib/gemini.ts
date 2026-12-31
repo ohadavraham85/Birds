@@ -291,10 +291,11 @@ function wantsLowThinking(model: string): boolean {
 
 type BodyFor = (model: string, lowThinking: boolean) => string;
 
-async function generate(system: string, prompt: string, generationConfig: Record<string, unknown>, timeoutMs = REQUEST_TIMEOUT_MS): Promise<string> {
+async function generate(system: string, prompt: string, generationConfig: Record<string, unknown>, timeoutMs = REQUEST_TIMEOUT_MS, file?: { mime: string; data: string }): Promise<string> {
   const body: BodyFor = (model, lowThinking) => JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    // a file (a PDF or a photo, base64) goes in before the question about it
+    contents: [{ role: 'user', parts: [...(file ? [{ inline_data: { mime_type: file.mime, data: file.data } }] : []), { text: prompt }] }],
     generationConfig: lowThinking && wantsLowThinking(model)
       ? { ...generationConfig, thinkingConfig: { thinkingLevel: 'low' } }
       : generationConfig,
@@ -356,6 +357,16 @@ async function generateOn(endpoint: Endpoint, body: BodyFor, timeoutMs: number):
 /** Structured answer, shaped by an OpenAPI-style `schema` (Gemini's responseSchema). */
 export async function geminiJson<T>(system: string, prompt: string, schema: Record<string, unknown>): Promise<T> {
   const text = await generate(system, prompt, { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema });
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new GeminiError('התשובה מ-Gemini לא הייתה בפורמט הצפוי.');
+  }
+}
+
+/** Structured answer about a file (an invoice PDF, a photo) — read by Gemini itself. */
+export async function geminiJsonFromFile<T>(system: string, prompt: string, schema: Record<string, unknown>, file: { mime: string; data: string }): Promise<T> {
+  const text = await generate(system, prompt, { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema }, 60000, file);
   try {
     return JSON.parse(text) as T;
   } catch {

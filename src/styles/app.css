@@ -3041,3 +3041,13 @@ html.voice-float .rec-bar { display: none !important; }
 .obs-open-badge { display: inline-block; vertical-align: middle; font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #2e7d32; color: #fff; }
 /* the form's delete button, under "שמירת התצפית" */
 .btn.btn-delete-obs, #obs-form .btn-delete-obs { margin-top: 10px; color: #c62828; border-color: color-mix(in srgb, #c62828 45%, transparent); background: var(--card); }
+
+/* equipment: an attached invoice, and the items read off an invoice */
+.eq-invoice-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.eq-invoice-row input[type="url"] { flex: 1; min-width: 160px; }
+.eq-invoice-file { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.eq-inv-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
+.eq-inv-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.eq-inv-item input { margin-top: 4px; }
+.eq-inv-text { display: flex; flex-direction: column; gap: 2px; }
+.eq-inv-dup { font-size: .78rem; color: #b45309; font-weight: 600; }
